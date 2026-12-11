@@ -257,3 +257,50 @@ func TestSSOAnmeldeseite(t *testing.T) {
 		t.Fatal("fremdes Ziel übernommen")
 	}
 }
+
+// Wird SSO abgeschaltet, gelten bestehende SSO-Sitzungen nicht mehr.
+func TestSSOAusBeendetSitzungen(t *testing.T) {
+	anbieter := ssoTestAnbieter(t, "jonas@example.org")
+	s := NeuesSSO("Test", filepath.Join(t.TempDir(), "sso.json"), "TEST_SSO_AUS")
+	m := http.NewServeMux()
+	s.Wege(m, nil)
+	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("drin")) })
+	app := httptest.NewServer(s.Schutz(m))
+	defer app.Close()
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	put := func(k map[string]any) int {
+		roh, _ := json.Marshal(k)
+		req, _ := http.NewRequest(http.MethodPut, app.URL+"/api/sso/einstellungen", strings.NewReader(string(roh)))
+		r, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.StatusCode
+	}
+	an := map[string]any{"aktiv": true, "aussteller": anbieter.URL, "clientId": "app", "geheimnis": "geheim"}
+	if code := put(an); code != 200 {
+		t.Fatalf("einschalten: %d", code)
+	}
+	if r, err := c.Get(app.URL + "/sso/anmelden?ziel=/"); err != nil || r.StatusCode != 200 {
+		t.Fatalf("Anmeldung: %v", err)
+	}
+	angemeldet := func() bool {
+		req, _ := http.NewRequest(http.MethodGet, app.URL+"/", nil)
+		for _, k := range jar.Cookies(req.URL) {
+			req.AddCookie(k)
+		}
+		_, ok := s.Wer(req)
+		return ok
+	}
+	if !angemeldet() {
+		t.Fatal("nach der Anmeldung keine Sitzung")
+	}
+	an["aktiv"] = false
+	if code := put(an); code != 200 {
+		t.Fatalf("ausschalten: %d", code)
+	}
+	if angemeldet() {
+		t.Fatal("SSO-Sitzung gilt weiter, obwohl SSO aus ist")
+	}
+}

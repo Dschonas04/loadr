@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.0.1
+
+- SSO-Sitzungen gelten nicht mehr, sobald SSO in den Einstellungen aus ist (vorher bis zu 14 Tage weiter)
+
 ## 1.0.0
 
 - Warteschlange mit Fortschritt (Server-Sent Events), Abbrechen, Wiederholen, Aufräumen
