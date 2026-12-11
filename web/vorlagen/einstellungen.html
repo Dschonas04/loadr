@@ -1,0 +1,30 @@
+{{define "inhalt"}}
+<h1>Einstellungen</h1>
+<div class="karte">
+  <h2>yt-dlp</h2>
+  <dl class="eigenschaften">
+    <dt>Version</dt><dd id="ytdlp-version">…</dd>
+    <dt>Zuletzt geprüft</dt><dd id="ytdlp-geprueft">…</dd>
+  </dl>
+  <div class="fehler" id="ytdlp-fehler" hidden></div>
+  <p><button type="button" id="ytdlp-aktualisieren">Jetzt aktualisieren</button></p>
+  <p class="muted klein">Loadr prüft beim Start und danach täglich auf eine neue Version.</p>
+</div>
+<div class="karte abstand">
+  <h2>Ablage</h2>
+  <dl class="eigenschaften">
+    <dt>Zielordner</dt><dd class="code">{{.E.Ziel}}</dd>
+    <dt>Dateiname</dt><dd class="code">{{.E.Vorlage}}</dd>
+    <dt>Gleichzeitig</dt><dd>{{.E.Parallel}}</dd>
+    <dt>Zusätzliche Schalter</dt><dd class="code">{{range .E.ZusatzArgs}}{{.}} {{end}}</dd>
+    <dt>PO-Token-Anbieter</dt><dd class="code">{{if .E.PotAdresse}}{{.E.PotAdresse}}{{else}}aus{{end}}</dd>
+  </dl>
+  <p class="muted klein">Diese Werte kommen aus der Umgebung (LOADR_*), siehe README.</p>
+</div>
+<div class="karte abstand">
+  <h2>Anmeldung</h2>
+  <p>{{if .Geschuetzt}}Loadr ist geschützt.{{else}}Loadr ist offen: jeder im Netz kann es benutzen.{{end}}
+  Anmeldung per OpenID Connect (etwa Keycloak) und eigene Konten richtest du unter <a href="/sso/konten">Konten</a> ein.</p>
+</div>
+<p class="muted klein abstand">Loadr {{.Version}}</p>
+{{end}}

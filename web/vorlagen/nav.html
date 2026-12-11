@@ -1,0 +1,4 @@
+{{define "nav"}}<a href="/"{{if eq .Seite "laden"}} class="aktiv" aria-current="page"{{end}}>Herunterladen</a>
+<a href="/dateien"{{if eq .Seite "dateien"}} class="aktiv" aria-current="page"{{end}}>Dateien</a>
+<a href="/einstellungen"{{if eq .Seite "einstellungen"}} class="aktiv" aria-current="page"{{end}}>Einstellungen</a>{{end}}
+{{define "skripte"}}<script src="/statisch/app.js" defer></script>{{end}}

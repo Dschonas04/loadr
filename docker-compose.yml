@@ -1,0 +1,24 @@
+services:
+  loadr:
+    build: .
+    image: ghcr.io/dschonas04/loadr:latest
+    container_name: loadr
+    restart: unless-stopped
+    ports:
+      - "${BINDUNG:-127.0.0.1:8081}:8081"
+    environment:
+      LOADR_PARALLEL: ${LOADR_PARALLEL:-2}
+      LOADR_VORLAGE: ${LOADR_VORLAGE:-%(title)s.%(ext)s}
+      # YouTube verlangt oft ein PO-Token; der Anbieter läuft als eigener Dienst (unten)
+      LOADR_POT_ADRESSE: http://pot:4416
+    volumes:
+      - ./downloads:/downloads
+      - ./state:/state
+    depends_on:
+      - pot
+
+  pot:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: loadr-pot
+    restart: unless-stopped
+    init: true

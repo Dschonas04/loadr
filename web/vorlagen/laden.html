@@ -1,0 +1,45 @@
+{{define "inhalt"}}
+<h1>Herunterladen</h1>
+<form class="karte" id="laden-form">
+  <label for="url">Adresse (eine oder mehrere, je Zeile eine)</label>
+  <textarea id="url" name="url" rows="2" required placeholder="https://…" autofocus></textarea>
+  <div class="feld-reihe">
+    <div>
+      <label for="format">Format</label>
+      <select id="format" name="format">
+        <option value="mp4">Video MP4</option>
+        <option value="beliebig">Video, Format egal</option>
+        <option value="m4a">Audio M4A</option>
+        <option value="mp3">Audio MP3</option>
+        <option value="opus">Audio Opus</option>
+      </select>
+    </div>
+    <div>
+      <label for="qualitaet">Qualität</label>
+      <select id="qualitaet" name="qualitaet">
+        <option value="beste">Beste</option>
+        <option value="2160">bis 2160p</option>
+        <option value="1440">bis 1440p</option>
+        <option value="1080">bis 1080p</option>
+        <option value="720">bis 720p</option>
+        <option value="480">bis 480p</option>
+        <option value="360">bis 360p</option>
+      </select>
+    </div>
+    <div class="unten"><button class="primaer" type="submit">Herunterladen</button></div>
+  </div>
+  <div class="fehler" id="laden-fehler" role="alert" hidden></div>
+</form>
+
+<div class="leiste abstand">
+  <h2>Warteschlange</h2>
+</div>
+<div id="laufend" class="verlauf" aria-live="polite"></div>
+
+<div class="leiste abstand">
+  <h2>Erledigt</h2>
+  <button type="button" class="klein" data-aufraeumen="1">Fertige entfernen</button>
+  <button type="button" class="klein" data-aufraeumen="0">Alle entfernen</button>
+</div>
+<div id="erledigt" class="verlauf"></div>
+{{end}}

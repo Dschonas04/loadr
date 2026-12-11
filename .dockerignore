@@ -1,0 +1,6 @@
+.git
+.github
+state
+downloads
+*.md
+.env

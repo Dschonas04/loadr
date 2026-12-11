@@ -1,0 +1,5 @@
+loadr
+/state/
+/downloads/
+.env
+docker-compose.override.yml
