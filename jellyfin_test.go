@@ -17,7 +17,9 @@ func TestJellyfinMelden(t *testing.T) {
 			t.Errorf("unerwartet: %s %s", r.Method, r.URL.Path)
 		}
 		kopf = r.Header.Get("Authorization")
-		var b struct{ Updates []struct{ Path, UpdateType string } }
+		var b struct {
+			Updates []struct{ Path, UpdateType string }
+		}
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 			t.Fatal(err)
 		}
