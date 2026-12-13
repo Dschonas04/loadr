@@ -7,13 +7,13 @@ import (
 
 func TestAnlegenPrueft(t *testing.T) {
 	s := &Schlange{wecker: make(chan struct{}, 1), hoerer: map[chan struct{}]struct{}{}, datei: t.TempDir() + "/a.json"}
-	if _, err := s.Anlegen([]string{"file:///etc/passwd"}, "beste", "mp4", ""); err == nil {
+	if _, err := s.Anlegen([]string{"file:///etc/passwd"}, "beste", "mp4", "", Optionen{}); err == nil {
 		t.Fatal("file:// wurde angenommen")
 	}
-	if _, err := s.Anlegen([]string{"https://example.org/v"}, "beste", "exe", ""); err == nil {
+	if _, err := s.Anlegen([]string{"https://example.org/v"}, "beste", "exe", "", Optionen{}); err == nil {
 		t.Fatal("unbekanntes Format wurde angenommen")
 	}
-	neu, err := s.Anlegen([]string{"https://example.org/a", " ", "https://example.org/b"}, "720", "mp4", "jonas")
+	neu, err := s.Anlegen([]string{"https://example.org/a", " ", "https://example.org/b"}, "720", "mp4", "jonas", Optionen{})
 	if err != nil || len(neu) != 2 {
 		t.Fatalf("zwei Aufträge erwartet: %v %v", neu, err)
 	}
@@ -51,9 +51,13 @@ func TestAuswerten(t *testing.T) {
 	if a.Prozent != 37.5 {
 		t.Fatalf("Playlist-Prozent %v, erwartet 37.5", a.Prozent)
 	}
-	m, _ = auswerten("LOADR_TITEL|A|B mit Strich|NA|NA", "/d")
-	if m.Titel != "A|B mit Strich" {
-		t.Fatalf("Titel: %q", m.Titel)
+	m, _ = auswerten("LOADR_TITEL|NA|NA|212.0|https://i.ytimg.com/vi/x/max.jpg|A|B mit Strich", "/d")
+	if m.Titel != "A|B mit Strich" || m.Bild != "https://i.ytimg.com/vi/x/max.jpg" || m.Dauer != 212 {
+		t.Fatalf("Titel: %+v", m)
+	}
+	m, _ = auswerten("LOADR_TITEL|2|5|NA|NA|Teil", "/d")
+	if m.Bild != "" || m.Nummer != 2 || m.Anzahl != 5 {
+		t.Fatalf("Playlist-Titel: %+v", m)
 	}
 	m, _ = auswerten("LOADR_DATEI|/d/Ordner/x.mp4", "/d")
 	if m.Datei != "Ordner/x.mp4" {
@@ -69,5 +73,37 @@ func TestSichererName(t *testing.T) {
 	}
 	if s, ok := sichererName("a/b.mp4"); !ok || s != "a/b.mp4" {
 		t.Fatalf("a/b.mp4: %q %v", s, ok)
+	}
+}
+
+func TestOptionen(t *testing.T) {
+	for _, o := range []Optionen{{Ordner: "../x"}, {Ordner: "a/../../b"}, {Ordner: ".versteckt"}, {Start: "1:30; rm"}, {Ende: "abc"}} {
+		if err := o.pruefen(); err == nil {
+			t.Fatalf("%+v wurde angenommen", o)
+		}
+	}
+	o := Optionen{Ordner: " /Musik/Neu/ ", Start: "1:30", Ende: "90"}
+	if err := o.pruefen(); err != nil || o.Ordner != "Musik/Neu" {
+		t.Fatalf("gültige Optionen: %+v %v", o, err)
+	}
+	a := Auftrag{Format: "mp3", Optionen: Optionen{Untertitel: true, Werbung: true, NurEinzeln: true, Start: "10"}}
+	args := optionArgs(a)
+	if slices.Contains(args, "--embed-subs") || !slices.Contains(args, "--no-playlist") || !slices.Contains(args, "*10-inf") {
+		t.Fatalf("Audio-Optionen: %v", args)
+	}
+	a.Format = "mp4"
+	if !slices.Contains(optionArgs(a), "--embed-subs") {
+		t.Fatal("Untertitel fehlen bei Video")
+	}
+}
+
+func TestOeffentlich(t *testing.T) {
+	for _, a := range []string{"127.0.0.1:80", "10.0.2.7:443", "192.168.1.1:80", "[::1]:80", "169.254.169.254:80", "100.64.0.1:80", "[fd00::1]:443"} {
+		if oeffentlich("tcp", a, nil) == nil {
+			t.Fatalf("%s gilt als öffentlich", a)
+		}
+	}
+	if err := oeffentlich("tcp", "142.250.185.78:443", nil); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -98,7 +98,9 @@ func main() {
 	sso := NeuesSSO("Loadr", filepath.Join(e.Stand, "sso.json"), "LOADR_SSO_AUS")
 	// Zustandsprüfung (Docker, Homarr) und Zeichen gehen auch ohne Anmeldung.
 	sso.Frei = []string{"/gesund", "/statisch/zeichen.svg"}
-	d := &Dienst{e: e, s: s, y: y, sso: sso}
+	b := NeueBilder(e.Stand)
+	s.Vergessen = func(id string) { b.Vergessen("a-" + id) }
+	d := &Dienst{e: e, s: s, y: y, sso: sso, b: b}
 	srv := &http.Server{
 		Addr:              e.Adresse,
 		Handler:           d.Wege(),

@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.1.0
+
+- Vorschau vor dem Laden: Titel, Kanal, Dauer, Vorschaubild, Playlist-Einträge, verfügbare Auflösung
+- Vorschaubilder in der Warteschlange und als Raster unter Dateien (Titelbild aus der Datei per ffmpeg)
+- Abspielen im Browser für Video und Audio
+- Weitere Optionen: Unterordner, nur ein Video statt Playlist, Untertitel, Kapitel, SponsorBlock, Ausschnitt
+- Kennzahlen und freier Platz im Zielordner, Suche bei den erledigten Aufträgen, alle Fehler auf einmal wiederholen
+- Lesezeichen „Mit Loadr laden“, Einfügen-Knopf, Adresse per Ziehen und Ablegen
+- Bilder fremder Seiten holt Loadr selbst und nur von öffentlichen Adressen
+
 ## 1.0.1
 
 - SSO-Sitzungen gelten nicht mehr, sobald SSO in den Einstellungen aus ist (vorher bis zu 14 Tage weiter)

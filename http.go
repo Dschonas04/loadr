@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,8 +13,10 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 )
@@ -26,6 +30,8 @@ type Dienst struct {
 	s   *Schlange
 	y   *YtDlp
 	sso *SSO
+	b   *Bilder
+	v   Vorschauen
 
 	vorlagen map[string]*template.Template
 }
@@ -52,6 +58,14 @@ func (d *Dienst) Wege() http.Handler {
 	m.HandleFunc("POST /api/auftraege/{id}/wiederholen", d.mitID(d.s.Wiederholen))
 	m.HandleFunc("DELETE /api/auftraege/{id}", d.mitID(d.s.Entfernen))
 	m.HandleFunc("POST /api/aufraeumen", d.aufraeumen)
+	m.HandleFunc("POST /api/wiederholen", func(w http.ResponseWriter, r *http.Request) {
+		antworten(w, http.StatusOK, map[string]int{"neu": d.s.AlleWiederholen()})
+	})
+	m.HandleFunc("POST /api/vorschau", d.vorschau)
+	m.HandleFunc("GET /api/uebersicht", d.uebersicht)
+	m.HandleFunc("GET /bild/v/{k}", d.bildVorschau)
+	m.HandleFunc("GET /bild/a/{id}", d.bildAuftrag)
+	m.HandleFunc("GET /bild/d/{name...}", d.bildDatei)
 	m.HandleFunc("GET /api/ereignisse", d.ereignisse)
 
 	m.HandleFunc("GET /api/dateien", d.dateienListe)
@@ -88,7 +102,7 @@ func sicherheitsKoepfe(n http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'")
 		n.ServeHTTP(w, r)
 	})
 }
@@ -194,6 +208,7 @@ type anlegenAnfrage struct {
 	URLs      []string `json:"urls"`
 	Qualitaet string   `json:"qualitaet"`
 	Format    string   `json:"format"`
+	Optionen
 }
 
 func (d *Dienst) anlegen(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +228,7 @@ func (d *Dienst) anlegen(w http.ResponseWriter, r *http.Request) {
 		a.Format = "mp4"
 	}
 	n, _ := d.sso.Wer(r)
-	neu, err := d.s.Anlegen(adressen, a.Qualitaet, a.Format, or(n.Nutzer, n.Name))
+	neu, err := d.s.Anlegen(adressen, a.Qualitaet, a.Format, or(n.Nutzer, n.Name), a.Optionen)
 	if err != nil {
 		fehler(w, http.StatusBadRequest, err.Error())
 		return
@@ -291,6 +306,19 @@ type DateiEintrag struct {
 	Name      string    `json:"name"`
 	Groesse   int64     `json:"groesse"`
 	Geaendert time.Time `json:"geaendert"`
+	Art       string    `json:"art"` // video, audio, bild, sonst
+}
+
+func dateiArt(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".mp4", ".webm", ".mkv", ".mov", ".m4v":
+		return "video"
+	case ".mp3", ".m4a", ".opus", ".ogg", ".flac", ".wav", ".aac":
+		return "audio"
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return "bild"
+	}
+	return "sonst"
 }
 
 // sichererName lässt nur Namen innerhalb des Zielordners zu.
@@ -330,7 +358,7 @@ func (d *Dienst) dateienListe(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil
 		}
-		liste = append(liste, DateiEintrag{Name: p, Groesse: info.Size(), Geaendert: info.ModTime().UTC()})
+		liste = append(liste, DateiEintrag{Name: p, Groesse: info.Size(), Geaendert: info.ModTime().UTC(), Art: dateiArt(p)})
 		return nil
 	})
 	if err != nil {
@@ -364,7 +392,11 @@ func (d *Dienst) dateiHolen(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlEscape(path.Base(name)))
+	art := "attachment"
+	if r.URL.Query().Get("anzeigen") == "1" && dateiArt(name) != "sonst" {
+		art = "inline"
+	}
+	w.Header().Set("Content-Disposition", art+"; filename*=UTF-8''"+urlEscape(path.Base(name)))
 	http.ServeContent(w, r, path.Base(name), info.ModTime(), f)
 }
 
@@ -403,4 +435,121 @@ func (d *Dienst) dateiLoeschen(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("Datei gelöscht: %s", name)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------- Vorschau, Bilder, Übersicht ----------
+
+func (d *Dienst) vorschau(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&a); err != nil {
+		fehler(w, http.StatusBadRequest, "Anfrage nicht lesbar")
+		return
+	}
+	info, err := d.y.Ansehen(r.Context(), a.URL)
+	if err != nil {
+		fehler(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	v := vorschauAus(info)
+	quelle := info.bestesBild()
+	if quelle == "" && len(info.Entries) > 0 {
+		quelle = info.Entries[0].bestesBild()
+	}
+	if k := d.v.merken(quelle); k != "" {
+		v.Schluessel = k
+		v.Bild = "/bild/v/" + k
+	}
+	antworten(w, http.StatusOK, v)
+}
+
+func bildSenden(w http.ResponseWriter, r *http.Request, p string, ok bool) {
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeFile(w, r, p)
+}
+
+func (d *Dienst) bildVorschau(w http.ResponseWriter, r *http.Request) {
+	k := r.PathValue("k")
+	quelle := d.v.quelle(k)
+	if quelle == "" {
+		http.NotFound(w, r)
+		return
+	}
+	p, ok := d.b.Holen("v-"+k, ausNetz(quelle))
+	bildSenden(w, r, p, ok)
+}
+
+func (d *Dienst) bildAuftrag(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var quelle string
+	for _, a := range d.s.Liste() {
+		if a.ID == id {
+			quelle = a.Bildquelle
+			break
+		}
+	}
+	if quelle == "" {
+		http.NotFound(w, r)
+		return
+	}
+	p, ok := d.b.Holen("a-"+id, ausNetz(quelle))
+	bildSenden(w, r, p, ok)
+}
+
+// bildDatei zeigt das eingebettete Titelbild einer heruntergeladenen Datei.
+func (d *Dienst) bildDatei(w http.ResponseWriter, r *http.Request) {
+	name, ok := sichererName(r.PathValue("name"))
+	if !ok || (dateiArt(name) != "video" && dateiArt(name) != "audio") {
+		http.NotFound(w, r)
+		return
+	}
+	wurzel, err := os.OpenRoot(d.e.Ziel)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	info, err := wurzel.Stat(name)
+	_ = wurzel.Close()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	// Pfad erst nach der Prüfung über os.Root zusammensetzen; Symlinks nach draußen fallen dort auf.
+	summe := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%d", name, info.Size(), info.ModTime().UnixNano()))
+	p, ok := d.b.Holen("d-"+hex.EncodeToString(summe[:16]), ausDatei(r.Context(), filepath.Join(d.e.Ziel, filepath.FromSlash(name))))
+	bildSenden(w, r, p, ok)
+}
+
+type Uebersicht struct {
+	Frei   uint64   `json:"frei"`
+	Gesamt uint64   `json:"gesamt"`
+	Ordner []string `json:"ordner"`
+}
+
+func (d *Dienst) uebersicht(w http.ResponseWriter, r *http.Request) {
+	u := Uebersicht{Ordner: []string{}}
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(d.e.Ziel, &st); err == nil {
+		u.Frei = st.Bavail * uint64(st.Bsize)
+		u.Gesamt = st.Blocks * uint64(st.Bsize)
+	}
+	if wurzel, err := os.OpenRoot(d.e.Ziel); err == nil {
+		_ = fs.WalkDir(wurzel.FS(), ".", func(p string, e fs.DirEntry, err error) error {
+			if err != nil || !e.IsDir() || p == "." {
+				return nil
+			}
+			if strings.HasPrefix(e.Name(), ".") || strings.Count(p, "/") >= 2 {
+				return fs.SkipDir
+			}
+			u.Ordner = append(u.Ordner, p)
+			return nil
+		})
+		_ = wurzel.Close()
+	}
+	antworten(w, http.StatusOK, u)
 }

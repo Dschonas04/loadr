@@ -8,11 +8,16 @@ Server, Warteschlange, Fortschritt und Oberfläche sind in Go geschrieben, nur m
 Standardbibliothek. Das Herunterladen selbst übernimmt yt-dlp als eigenes Programm,
 ffmpeg setzt Bild und Ton zusammen und bettet Vorschaubild und Metadaten ein.
 
-- Warteschlange mit Fortschritt, Tempo und Restzeit, live im Browser
+- Vorschau vor dem Laden: Titel, Kanal, Dauer, Vorschaubild, Playlist-Einträge, höchste Auflösung
+- Warteschlange mit Vorschaubild, Fortschritt, Tempo und Restzeit, live im Browser
 - Formate: Video MP4, Video in beliebigem Format, Audio M4A, MP3 oder Opus
 - Qualität: beste oder höchstens 2160p, 1440p, 1080p, 720p, 480p, 360p
+- Unterordner, nur ein Video statt der ganzen Playlist, Untertitel (Deutsch, Englisch),
+  Kapitel, Werbeteile herausschneiden (SponsorBlock), Ausschnitt mit Start- und Endzeit
 - mehrere Adressen auf einmal (eine je Zeile), Playlists als ein Auftrag
-- Dateiliste mit Suche, Herunterladen und Löschen
+- Dateien als Raster mit Titelbild oder als Liste, Filter nach Art und Ordner,
+  Abspielen im Browser, Herunterladen und Löschen
+- Lesezeichen „Mit Loadr laden“ für die Lesezeichenleiste
 - yt-dlp erneuert sich beim Start und dann täglich selbst
 - Anmeldung per OpenID Connect (etwa Keycloak) und eigene Konten, beides optional
 
@@ -36,7 +41,7 @@ erst unter Einstellungen → Konten ein Konto oder OpenID Connect einrichten, da
 | Variable | Standard | Wirkung |
 |---|---|---|
 | `LOADR_ZIEL` | `/downloads` | Zielordner |
-| `LOADR_STAND` | `/state` | Aufträge, Anmeldung, Teildateien |
+| `LOADR_STAND` | `/state` | Aufträge, Anmeldung, Teildateien, Vorschaubilder |
 | `LOADR_VORLAGE` | `%(title)s.%(ext)s` | Dateiname als [Ausgabevorlage von yt-dlp](https://github.com/yt-dlp/yt-dlp#output-template) |
 | `LOADR_PARALLEL` | `2` | gleichzeitige Downloads (1 bis 16) |
 | `LOADR_YTDLP_ARGS` | Vorschaubild und Metadaten einbetten | weitere Schalter für yt-dlp als JSON-Liste |

@@ -145,26 +145,67 @@ const (
 func (y *YtDlp) ladeArgs(a Auftrag) []string {
 	args := []string{
 		"--newline", "--progress", "--no-simulate", "--color", "never", "--no-mtime",
-		"--yes-playlist", "--trim-filenames", "200",
+		"--trim-filenames", "200",
 		"--cache-dir", filepath.Join(y.e.Stand, "cache"),
-		"-P", "home:" + y.e.Ziel, "-P", "temp:" + y.Zwischenordner(a.ID),
+		"-P", "home:" + filepath.Join(y.e.Ziel, a.Ordner), "-P", "temp:" + y.Zwischenordner(a.ID),
 		"-o", y.e.Vorlage,
 		"--progress-template", "download:" + zeichenFortschritt +
 			"%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|" +
 			"%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|" +
 			"%(info.playlist_index)s|%(info.n_entries)s",
-		"--print", "before_dl:" + zeichenTitel + "%(title)s|%(playlist_index)s|%(n_entries)s",
+		// Titel zuletzt: er darf | enthalten.
+		"--print", "before_dl:" + zeichenTitel + "%(playlist_index)s|%(n_entries)s|%(duration)s|%(thumbnail)s|%(title)s",
 		"--print", "after_move:" + zeichenDatei + "%(filepath)s",
 	}
-	if y.e.PotAdresse != "" {
-		args = append(args, "--extractor-args", "youtubepot-bgutilhttp:base_url="+y.e.PotAdresse)
-		if info, err := os.Stat(y.e.Plugins); err == nil && info.IsDir() {
-			args = append(args, "--plugin-dirs", y.e.Plugins)
-		}
-	}
+	args = append(args, y.potArgs()...)
+	args = append(args, optionArgs(a)...)
 	args = append(args, formatArgs(a.Qualitaet, a.Format)...)
 	args = append(args, y.e.ZusatzArgs...)
 	return append(args, "--", a.URL)
+}
+
+func (y *YtDlp) potArgs() []string {
+	if y.e.PotAdresse == "" {
+		return nil
+	}
+	args := []string{"--extractor-args", "youtubepot-bgutilhttp:base_url=" + y.e.PotAdresse}
+	if info, err := os.Stat(y.e.Plugins); err == nil && info.IsDir() {
+		args = append(args, "--plugin-dirs", y.e.Plugins)
+	}
+	return args
+}
+
+func istAudio(format string) bool { return format == "m4a" || format == "mp3" || format == "opus" }
+
+// optionArgs übersetzt die Zusatzwünsche eines Auftrags.
+func optionArgs(a Auftrag) []string {
+	var args []string
+	if a.NurEinzeln {
+		args = append(args, "--no-playlist")
+	} else {
+		args = append(args, "--yes-playlist")
+	}
+	if a.Untertitel && !istAudio(a.Format) {
+		args = append(args, "--write-subs", "--write-auto-subs", "--sub-langs", "de.*,en.*,-live_chat", "--embed-subs")
+	}
+	if a.Kapitel {
+		args = append(args, "--embed-chapters")
+	}
+	if a.Werbung {
+		args = append(args, "--sponsorblock-remove", "sponsor,selfpromo,interaction")
+	}
+	if a.Start != "" || a.Ende != "" {
+		von, bis := a.Start, a.Ende
+		if von == "" {
+			von = "0"
+		}
+		if bis == "" {
+			bis = "inf"
+		}
+		// Ohne genaue Schnitte beginnt der Ausschnitt am vorigen Schlüsselbild, oft Sekunden zu früh.
+		args = append(args, "--download-sections", "*"+von+"-"+bis, "--force-keyframes-at-cuts")
+	}
+	return args
 }
 
 // Zwischenordner hält die Teildateien eines Auftrags bis zum Verschieben ins Ziel.
@@ -175,6 +216,8 @@ func (y *YtDlp) Zwischenordner(id string) string {
 // Meldung ist eine ausgewertete Zeile von yt-dlp.
 type Meldung struct {
 	Titel       string
+	Bild        string
+	Dauer       float64
 	Datei       string
 	Schritt     string
 	Fortschritt bool
@@ -217,13 +260,15 @@ func auswerten(zeile, ziel string) (Meldung, bool) {
 		m.Nummer, m.Anzahl = int(zahl(f[6])), int(zahl(f[7]))
 		return m, true
 	case strings.HasPrefix(zeile, zeichenTitel):
-		f := strings.Split(strings.TrimPrefix(zeile, zeichenTitel), "|")
-		n := len(f)
-		if n < 3 {
+		f := strings.SplitN(strings.TrimPrefix(zeile, zeichenTitel), "|", 5)
+		if len(f) < 5 {
 			return m, false
 		}
-		m.Titel = strings.Join(f[:n-2], "|")
-		m.Nummer, m.Anzahl = int(zahl(f[n-2])), int(zahl(f[n-1]))
+		m.Nummer, m.Anzahl, m.Dauer = int(zahl(f[0])), int(zahl(f[1])), zahl(f[2])
+		if strings.HasPrefix(f[3], "http") {
+			m.Bild = f[3]
+		}
+		m.Titel = f[4]
 		m.Schritt = "herunterladen"
 		return m, true
 	case strings.HasPrefix(zeile, zeichenDatei):
@@ -252,6 +297,12 @@ func (m Meldung) anwenden(a *Auftrag) {
 	}
 	if m.Anzahl > 0 {
 		a.Nummer, a.Anzahl = m.Nummer, m.Anzahl
+	}
+	if m.Bild != "" && a.Bildquelle == "" {
+		a.Bildquelle = m.Bild
+	}
+	if m.Dauer > 0 && m.Anzahl <= 1 {
+		a.Dauer = m.Dauer
 	}
 	if m.Schritt != "" {
 		a.Schritt = m.Schritt

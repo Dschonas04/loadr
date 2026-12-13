@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,12 +35,17 @@ type Auftrag struct {
 	Format    string    `json:"format"`
 	Von       string    `json:"von,omitempty"`
 	Angelegt  time.Time `json:"angelegt"`
-	Beendet   time.Time `json:"beendet,omitzero"`
+	Optionen
+	Beendet time.Time `json:"beendet,omitzero"`
 
 	Status  string   `json:"status"`
 	Titel   string   `json:"titel,omitempty"`
 	Dateien []string `json:"dateien,omitempty"`
 	Fehler  string   `json:"fehler,omitempty"`
+	Dauer   float64  `json:"dauer,omitempty"` // Sekunden, nur bei einzelnen Videos
+
+	// Bildquelle ist die Adresse des Vorschaubilds bei der Seite; ausgeliefert wird es über /bild/.
+	Bildquelle string `json:"bildquelle,omitempty"`
 
 	// Fortschritt, nur während des Laufs sinnvoll.
 	Prozent   float64 `json:"prozent"`
@@ -51,6 +57,41 @@ type Auftrag struct {
 	Schritt   string  `json:"schritt,omitempty"` // herunterladen, nachbearbeiten
 	abbruch   context.CancelFunc
 	abbrechen bool
+}
+
+// Optionen sind Zusatzwünsche zu einem Auftrag.
+type Optionen struct {
+	Ordner     string `json:"ordner,omitempty"`     // Unterordner im Ziel
+	NurEinzeln bool   `json:"nurEinzeln,omitempty"` // bei Video in Playlist nur das Video
+	Untertitel bool   `json:"untertitel,omitempty"` // Deutsch und Englisch einbetten
+	Kapitel    bool   `json:"kapitel,omitempty"`
+	Werbung    bool   `json:"werbung,omitempty"` // SponsorBlock: Werbeteile herausschneiden
+	Start      string `json:"start,omitempty"`   // Ausschnitt, etwa 1:30
+	Ende       string `json:"ende,omitempty"`
+}
+
+var zeitMuster = regexp.MustCompile(`^(\d{1,2}:){0,2}\d{1,6}(\.\d{1,3})?$`)
+
+// pruefen säubert die Optionen.
+func (o *Optionen) pruefen() error {
+	o.Ordner = strings.Trim(strings.TrimSpace(o.Ordner), "/")
+	if strings.Contains(o.Ordner, "..") || strings.ContainsAny(o.Ordner, "\\:*?\"<>|") {
+		return errors.New("ungültiger Ordnername")
+	}
+	if o.Ordner != "" {
+		sauber, ok := sichererName(o.Ordner)
+		if !ok || strings.HasPrefix(sauber, ".") || strings.Contains(sauber, "/.") || len(sauber) > 120 {
+			return errors.New("ungültiger Ordnername")
+		}
+		o.Ordner = sauber
+	}
+	o.Start, o.Ende = strings.TrimSpace(o.Start), strings.TrimSpace(o.Ende)
+	for _, z := range []string{o.Start, o.Ende} {
+		if z != "" && !zeitMuster.MatchString(z) {
+			return errors.New("Zeit bitte als 90, 1:30 oder 1:02:03")
+		}
+	}
+	return nil
 }
 
 // Schlange hält alle Aufträge, arbeitet sie ab und meldet Änderungen.
@@ -65,6 +106,18 @@ type Schlange struct {
 	laeufer  sync.WaitGroup
 	hoerer   map[chan struct{}]struct{}
 	sichernT *time.Timer
+
+	// Vergessen räumt zu entfernten Aufträgen gehörende Dinge weg (Vorschaubild).
+	Vergessen func(id string)
+}
+
+func (s *Schlange) vergessen(ids []string) {
+	if s.Vergessen == nil {
+		return
+	}
+	for _, id := range ids {
+		s.Vergessen(id)
+	}
 }
 
 var gueltigeFormate = []string{"mp4", "beliebig", "m4a", "mp3", "opus"}
@@ -99,7 +152,10 @@ func neueID() string {
 }
 
 // Anlegen prüft die Angaben und stellt einen Auftrag je Adresse ein.
-func (s *Schlange) Anlegen(adressen []string, qualitaet, format, von string) ([]*Auftrag, error) {
+func (s *Schlange) Anlegen(adressen []string, qualitaet, format, von string, o Optionen) ([]*Auftrag, error) {
+	if err := o.pruefen(); err != nil {
+		return nil, err
+	}
 	if !slices.Contains(gueltigeFormate, format) {
 		return nil, errors.New("unbekanntes Format")
 	}
@@ -117,7 +173,7 @@ func (s *Schlange) Anlegen(adressen []string, qualitaet, format, von string) ([]
 			return nil, errors.New("keine gültige Adresse: " + a)
 		}
 		neu = append(neu, &Auftrag{ID: neueID(), URL: u.String(), Qualitaet: qualitaet, Format: format,
-			Von: von, Angelegt: time.Now().UTC(), Status: Wartet})
+			Von: von, Angelegt: time.Now().UTC(), Status: Wartet, Optionen: o})
 	}
 	if len(neu) == 0 {
 		return nil, errors.New("keine Adresse angegeben")
@@ -206,6 +262,25 @@ func (s *Schlange) Wiederholen(id string) error {
 	return nil
 }
 
+// AlleWiederholen stellt alle gescheiterten Aufträge neu ein.
+func (s *Schlange) AlleWiederholen() int {
+	s.mu.Lock()
+	n := 0
+	for _, a := range s.liste {
+		if a.Status == Gescheitert {
+			a.Status, a.Fehler, a.Prozent, a.Tempo, a.Rest, a.Schritt = Wartet, "", 0, 0, 0, ""
+			a.Beendet = time.Time{}
+			n++
+		}
+	}
+	s.mu.Unlock()
+	if n > 0 {
+		s.geaendert(true)
+		s.wecken()
+	}
+	return n
+}
+
 // Entfernen nimmt einen beendeten Auftrag aus der Liste. Die Dateien bleiben.
 func (s *Schlange) Entfernen(id string) error {
 	s.mu.Lock()
@@ -220,6 +295,7 @@ func (s *Schlange) Entfernen(id string) error {
 	}
 	s.liste = slices.Delete(s.liste, i, i+1)
 	s.mu.Unlock()
+	s.vergessen([]string{id})
 	s.geaendert(true)
 	return nil
 }
@@ -228,14 +304,20 @@ func (s *Schlange) Entfernen(id string) error {
 func (s *Schlange) Aufraeumen(nurFertige bool) int {
 	s.mu.Lock()
 	vorher := len(s.liste)
+	var weg []string
 	s.liste = slices.DeleteFunc(s.liste, func(a *Auftrag) bool {
-		if nurFertige {
-			return a.Status == Fertig
+		raus := a.Status == Fertig
+		if !nurFertige {
+			raus = raus || a.Status == Gescheitert || a.Status == Abgebrochen
 		}
-		return a.Status == Fertig || a.Status == Gescheitert || a.Status == Abgebrochen
+		if raus {
+			weg = append(weg, a.ID)
+		}
+		return raus
 	})
 	n := vorher - len(s.liste)
 	s.mu.Unlock()
+	s.vergessen(weg)
 	if n > 0 {
 		s.geaendert(true)
 	}

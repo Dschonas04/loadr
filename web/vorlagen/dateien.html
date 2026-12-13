@@ -1,8 +1,28 @@
 {{define "inhalt"}}
 <div class="leiste">
   <h1>Dateien</h1>
-  <input type="search" id="dateien-suche" placeholder="Suchen" aria-label="Dateien durchsuchen" class="suche">
+  <div class="umschalter" role="radiogroup" aria-label="Ansicht">
+    <button type="button" role="radio" data-ansicht="raster" aria-checked="true">Raster</button>
+    <button type="button" role="radio" data-ansicht="liste" aria-checked="false">Liste</button>
+  </div>
+</div>
+<div class="filter">
+  <input type="search" id="dateien-suche" placeholder="Suchen" aria-label="Dateien durchsuchen">
+  <select id="dateien-art" aria-label="Art">
+    <option value="">Alle Arten</option>
+    <option value="video">Videos</option>
+    <option value="audio">Audio</option>
+    <option value="sonst">Sonstiges</option>
+  </select>
+  <select id="dateien-ordner" aria-label="Ordner"><option value="">Alle Ordner</option></select>
+  <select id="dateien-sortierung" aria-label="Sortierung">
+    <option value="neu">Neueste zuerst</option>
+    <option value="alt">Älteste zuerst</option>
+    <option value="name">Name</option>
+    <option value="groesse">Größe</option>
+  </select>
 </div>
 <p class="muted klein" id="dateien-summe"></p>
 <div id="dateien"></div>
+{{template "spieler"}}
 {{end}}

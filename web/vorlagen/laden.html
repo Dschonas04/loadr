@@ -1,24 +1,45 @@
 {{define "inhalt"}}
-<h1>Herunterladen</h1>
-<form class="karte" id="laden-form">
-  <label for="url">Adresse (eine oder mehrere, je Zeile eine)</label>
-  <textarea id="url" name="url" rows="2" required placeholder="https://…" autofocus></textarea>
+<div class="leiste">
+  <h1>Herunterladen</h1>
+</div>
+
+<div class="zahlen" id="kennzahlen">
+  <div class="zahl"><strong data-zahl="laeuft">0</strong><span>läuft</span></div>
+  <div class="zahl"><strong data-zahl="wartet">0</strong><span>wartet</span></div>
+  <div class="zahl"><strong data-zahl="fertig">0</strong><span>fertig</span></div>
+  <div class="zahl" data-zahl-karte="fehler"><strong data-zahl="fehler">0</strong><span>Fehler</span></div>
+  <div class="zahl"><strong data-zahl="frei">…</strong><span>frei im Zielordner</span><div class="mini-balken"><div id="belegt"></div></div></div>
+</div>
+
+<form class="karte eingabe" id="laden-form">
+  <div class="eingabe-zeile">
+    <textarea id="url" name="url" rows="1" required placeholder="Adresse einfügen …" aria-label="Adresse, je Zeile eine" autofocus></textarea>
+    <button type="button" id="einfuegen" title="Aus der Zwischenablage einfügen">Einfügen</button>
+  </div>
+
   <div class="feld-reihe">
+    <div>
+      <label>Art</label>
+      <div class="umschalter" role="radiogroup" aria-label="Art">
+        <button type="button" role="radio" data-art="video" aria-checked="true">Video</button>
+        <button type="button" role="radio" data-art="audio" aria-checked="false">Audio</button>
+      </div>
+    </div>
     <div>
       <label for="format">Format</label>
       <select id="format" name="format">
-        <option value="mp4">Video MP4</option>
-        <option value="beliebig">Video, Format egal</option>
-        <option value="m4a">Audio M4A</option>
-        <option value="mp3">Audio MP3</option>
-        <option value="opus">Audio Opus</option>
+        <option value="mp4" data-art="video">MP4</option>
+        <option value="beliebig" data-art="video">Beste Qualität, Format egal</option>
+        <option value="mp3" data-art="audio">MP3</option>
+        <option value="m4a" data-art="audio">M4A</option>
+        <option value="opus" data-art="audio">Opus</option>
       </select>
     </div>
-    <div>
+    <div data-nur="video">
       <label for="qualitaet">Qualität</label>
       <select id="qualitaet" name="qualitaet">
         <option value="beste">Beste</option>
-        <option value="2160">bis 2160p</option>
+        <option value="2160">bis 2160p (4K)</option>
         <option value="1440">bis 1440p</option>
         <option value="1080">bis 1080p</option>
         <option value="720">bis 720p</option>
@@ -26,7 +47,32 @@
         <option value="360">bis 360p</option>
       </select>
     </div>
-    <div class="unten"><button class="primaer" type="submit">Herunterladen</button></div>
+    <div>
+      <label for="ordner">Ordner</label>
+      <input id="ordner" name="ordner" list="ordner-liste" placeholder="Zielordner" autocomplete="off">
+      <datalist id="ordner-liste"></datalist>
+    </div>
+  </div>
+
+  <details class="mehr" id="mehr">
+    <summary>Weitere Optionen <span class="muted" id="mehr-zusammenfassung"></span></summary>
+    <div class="haken">
+      <label><input type="checkbox" id="nurEinzeln"> Nur dieses Video, nicht die ganze Playlist</label>
+      <label data-nur="video"><input type="checkbox" id="untertitel"> Untertitel einbetten (Deutsch, Englisch)</label>
+      <label><input type="checkbox" id="kapitel"> Kapitel einbetten</label>
+      <label><input type="checkbox" id="werbung"> Werbeteile herausschneiden (SponsorBlock)</label>
+    </div>
+    <div class="feld-reihe">
+      <div><label for="start">Ausschnitt ab</label><input id="start" placeholder="z. B. 1:30" inputmode="numeric"></div>
+      <div><label for="ende">bis</label><input id="ende" placeholder="z. B. 4:05" inputmode="numeric"></div>
+    </div>
+  </details>
+
+  <div class="vorschau" id="vorschau" hidden aria-live="polite"></div>
+
+  <div class="absenden">
+    <span class="muted klein" id="anzahl-hinweis"></span>
+    <button class="primaer" type="submit">Herunterladen</button>
   </div>
   <div class="fehler" id="laden-fehler" role="alert" hidden></div>
 </form>
@@ -38,8 +84,12 @@
 
 <div class="leiste abstand">
   <h2>Erledigt</h2>
+  <input type="search" id="erledigt-suche" class="suche klein-suche" placeholder="Suchen" aria-label="Erledigte durchsuchen">
+  <button type="button" class="klein" id="alle-nochmal" hidden>Fehler nochmal</button>
   <button type="button" class="klein" data-aufraeumen="1">Fertige entfernen</button>
   <button type="button" class="klein" data-aufraeumen="0">Alle entfernen</button>
 </div>
 <div id="erledigt" class="verlauf"></div>
+
+{{template "spieler"}}
 {{end}}
