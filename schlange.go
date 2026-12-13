@@ -109,6 +109,8 @@ type Schlange struct {
 
 	// Vergessen räumt zu entfernten Aufträgen gehörende Dinge weg (Vorschaubild).
 	Vergessen func(id string)
+	// Erledigt läuft nach jedem fertigen Auftrag, mit einer Kopie davon.
+	Erledigt func(a Auftrag)
 }
 
 func (s *Schlange) vergessen(ids []string) {
@@ -389,7 +391,12 @@ func (s *Schlange) ausfuehren(ctx context.Context, a *Auftrag) {
 		a.Status, a.Prozent, a.Fehler = Fertig, 100, ""
 	}
 	st := a.Status
+	kopie := *a
+	kopie.Dateien = slices.Clone(a.Dateien)
 	s.mu.Unlock()
+	if st == Fertig && s.Erledigt != nil {
+		s.Erledigt(kopie)
+	}
 	// Teildateien bleiben nur liegen, wenn der Dienst endet: dann geht es beim Start weiter.
 	if st != Wartet {
 		if err := os.RemoveAll(s.y.Zwischenordner(a.ID)); err != nil {

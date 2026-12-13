@@ -32,6 +32,10 @@ type Einstellung struct {
 	PotAdresse   string // bgutil-Anbieter für YouTube-PO-Token, leer = aus
 	Plugins      string // Ordner mit yt-dlp-Plugins (bgutil-Plugin)
 	Aktualisiere bool   // yt-dlp beim Start und täglich erneuern
+	// Jellyfin bekommt fertige Dateien gemeldet (leer = aus).
+	JellyfinAdresse    string
+	JellyfinSchluessel string
+	JellyfinPfad       string
 }
 
 func umgebung(name, standard string) string {
@@ -51,6 +55,10 @@ func einstellungLesen() (Einstellung, error) {
 		PotAdresse:   umgebung("LOADR_POT_ADRESSE", ""),
 		Plugins:      umgebung("LOADR_PLUGINS", "/opt/yt-dlp-plugins"),
 		Aktualisiere: umgebung("LOADR_AKTUALISIEREN", "ja") == "ja",
+
+		JellyfinAdresse:    umgebung("LOADR_JELLYFIN_ADRESSE", ""),
+		JellyfinSchluessel: umgebung("LOADR_JELLYFIN_SCHLUESSEL", ""),
+		JellyfinPfad:       umgebung("LOADR_JELLYFIN_PFAD", ""),
 	}
 	p, err := strconv.Atoi(umgebung("LOADR_PARALLEL", "2"))
 	if err != nil || p < 1 || p > 16 {
@@ -100,6 +108,18 @@ func main() {
 	sso.Frei = []string{"/gesund", "/statisch/zeichen.svg"}
 	b := NeueBilder(e.Stand)
 	s.Vergessen = func(id string) { b.Vergessen("a-" + id) }
+	if j := NeuesJellyfin(e.JellyfinAdresse, e.JellyfinSchluessel, e.JellyfinPfad); j != nil {
+		s.Erledigt = func(a Auftrag) {
+			go func() {
+				melden, fertig := context.WithTimeout(ctx, 30*time.Second)
+				defer fertig()
+				if err := j.Melden(melden, a.Dateien); err != nil {
+					log.Printf("Jellyfin für %s: %v", a.ID, err)
+				}
+			}()
+		}
+		log.Printf("meldet fertige Dateien an %s", e.JellyfinAdresse)
+	}
 	d := &Dienst{e: e, s: s, y: y, sso: sso, b: b}
 	srv := &http.Server{
 		Addr:              e.Adresse,

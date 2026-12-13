@@ -47,6 +47,9 @@ erst unter Einstellungen → Konten ein Konto oder OpenID Connect einrichten, da
 | `LOADR_YTDLP_ARGS` | Vorschaubild und Metadaten einbetten | weitere Schalter für yt-dlp als JSON-Liste |
 | `LOADR_POT_ADRESSE` | leer | Adresse des [bgutil-Anbieters](https://github.com/Brainicism/bgutil-ytdlp-pot-provider) für YouTube-PO-Token |
 | `LOADR_AKTUALISIEREN` | `ja` | `nein` lässt yt-dlp auf dem Stand aus dem Image |
+| `LOADR_JELLYFIN_ADRESSE` | leer | Jellyfin-Server, dem fertige Dateien gemeldet werden, z. B. `https://jellyfin:8096` |
+| `LOADR_JELLYFIN_SCHLUESSEL` | leer | API-Schlüssel aus Jellyfin (Dashboard, API-Schlüssel) |
+| `LOADR_JELLYFIN_PFAD` | leer | der Zielordner, wie Jellyfin ihn sieht, z. B. `/media/filme/Loadr` |
 | `LOADR_SSO_AUS` | leer | `1` schaltet Anmeldung und Konten ab, falls man sich ausgesperrt hat |
 | `LOADR_ADRESSE` | `:8081` | Adresse und Port im Container |
 

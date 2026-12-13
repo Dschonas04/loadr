@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.2.0
+
+- Meldet fertige Dateien an Jellyfin, die Bibliothek zeigt sie sofort ohne vollen Scan (`LOADR_JELLYFIN_*`)
+- CI: gemeinsame Prüfung aus dem Baukasten
+
 ## 1.1.1
 
 - Titelbild aus der Datei über ffprobe gefunden; ffmpeg liest dabei nur lokale Dateien
