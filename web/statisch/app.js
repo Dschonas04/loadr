@@ -492,7 +492,19 @@
     var mitgegeben = new URLSearchParams(location.search).get("url");
     if (mitgegeben) {
       history.replaceState(null, "", "/");
-      anhaengen(mitgegeben);
+      // Eine fremde Seite könnte den Link bauen: Vorschau erst nach Klick, damit Loadr nichts ungefragt abruft.
+      feld.value = mitgegeben.trim();
+      groesseAnpassen();
+      vorschauFuer = feld.value;
+      vorschau.hidden = false;
+      vorschau.className = "vorschau fehlt";
+      var hinweis = el("div", "vorschau-inhalt");
+      var ht = el("div", "vorschau-text");
+      ht.appendChild(el("div", "titel", "Adresse aus dem Lesezeichen"));
+      ht.appendChild(el("div", "muted klein", feld.value));
+      ht.appendChild(knopf("Vorschau laden", function () { vorschauHolen(feld.value.trim()); }));
+      hinweis.appendChild(ht);
+      vorschau.replaceChildren(hinweis);
     }
 
     uebersichtLaden();

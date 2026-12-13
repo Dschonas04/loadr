@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.1
+
+- Titelbild aus der Datei über ffprobe gefunden; ffmpeg liest dabei nur lokale Dateien
+- Adresse aus dem Lesezeichen: Vorschau erst nach Klick
+
 ## 1.1.0
 
 - Vorschau vor dem Laden: Titel, Kanal, Dauer, Vorschaubild, Playlist-Einträge, verfügbare Auflösung

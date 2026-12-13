@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -327,9 +328,36 @@ func ausDatei(ctx context.Context, datei string) func(string) error {
 			}
 			return nil
 		}
-		if err := versuch("-i", datei, "-map", "0:v:disp:attached_pic"); err == nil {
+		// Nur lokale Dateien: eine als .mp4 getarnte Playlist dürfte sonst Adressen im Netz öffnen.
+		nurDatei := []string{"-protocol_whitelist", "file"}
+		if spur := titelbildSpur(ctx, datei); spur != "" {
+			if err := versuch(append(nurDatei, "-i", datei, "-map", "0:"+spur)...); err == nil {
+				return nil
+			}
+		}
+		if err := versuch(append(nurDatei, "-ss", "8", "-i", datei, "-map", "0:v:0")...); err == nil {
 			return nil
 		}
-		return versuch("-ss", "8", "-i", datei, "-map", "0:v:0")
+		return versuch(append(nurDatei, "-i", datei, "-map", "0:v:0")...) // kürzer als 8 s
 	}
+}
+
+// titelbildSpur sucht die Spur mit dem eingebetteten Titelbild (attached_pic).
+func titelbildSpur(ctx context.Context, datei string) string {
+	lauf, fertig := context.WithTimeout(ctx, 10*time.Second)
+	defer fertig()
+	out, err := exec.CommandContext(lauf, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v",
+		"-show_entries", "stream=index:stream_disposition=attached_pic", "-of", "csv=p=0", datei).Output()
+	if err != nil {
+		return ""
+	}
+	for z := range strings.Lines(string(out)) {
+		teile := strings.Split(strings.TrimSpace(z), ",")
+		if len(teile) == 2 && teile[1] == "1" {
+			if _, err := strconv.Atoi(teile[0]); err == nil {
+				return teile[0]
+			}
+		}
+	}
+	return ""
 }
