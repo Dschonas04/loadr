@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.2.2
+
+- SSO: eigene Keks-Namen je App. Apps auf demselben Host überschrieben sich Sitzung und Rückweg, die Anmeldung endete mit „Die Anmeldung ist abgelaufen“. Einmal neu anmelden nötig.
+
 ## 1.2.1
 
 - Anmeldung über einen anderen Hostnamen als die eingestellte Adresse (z. B. vm-debian-docker statt 10.0.2.7) endete mit „Die Anmeldung ist abgelaufen“. Der Start wechselt jetzt zuerst zur eingestellten Adresse.

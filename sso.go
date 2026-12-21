@@ -313,13 +313,13 @@ func (s *SSO) setzen(w http.ResponseWriter, r *http.Request, name string, wert a
 	roh, _ := json.Marshal(wert)
 	daten := base64.RawURLEncoding.EncodeToString(roh)
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: daten + "." + s.unterschrift(name+"|"+daten), Path: "/",
+		Name: s.keksName(name), Value: daten + "." + s.unterschrift(name+"|"+daten), Path: "/",
 		MaxAge: int(dauer.Seconds()), HttpOnly: true, Secure: ssoSicher(r), SameSite: http.SameSiteLaxMode,
 	})
 }
 
 func (s *SSO) lesen(r *http.Request, name string, ziel any) bool {
-	c, err := r.Cookie(name)
+	c, err := r.Cookie(s.keksName(name))
 	if err != nil {
 		return false
 	}
@@ -334,6 +334,22 @@ func (s *SSO) lesen(r *http.Request, name string, ziel any) bool {
 func ssoLoeschen(w http.ResponseWriter, r *http.Request, name string) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: ssoSicher(r), SameSite: http.SameSiteLaxMode})
+}
+
+// keksName hängt den App-Namen an. Kekse unterscheiden nicht nach Port: ohne
+// Zusatz überschreiben sich Apps auf demselben Host gegenseitig Sitzung und
+// Rückweg, die Anmeldung endet dann mit „Die Anmeldung ist abgelaufen“.
+func (s *SSO) keksName(name string) string {
+	var b strings.Builder
+	for _, z := range strings.ToLower(s.App) {
+		if (z >= 'a' && z <= 'z') || (z >= '0' && z <= '9') {
+			b.WriteRune(z)
+		}
+	}
+	if b.Len() == 0 {
+		return name
+	}
+	return name + "_" + b.String()
 }
 
 func ssoSicher(r *http.Request) bool {
@@ -448,7 +464,7 @@ func (s *SSO) zurueck(w http.ResponseWriter, r *http.Request) {
 		s.fehlerSeite(w, "Die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.")
 		return
 	}
-	ssoLoeschen(w, r, ssoWegKeks)
+	ssoLoeschen(w, r, s.keksName(ssoWegKeks))
 	q := r.URL.Query()
 	if weg.Zustand == "" || subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(weg.Zustand)) != 1 {
 		s.fehlerSeite(w, "Die Antwort gehört nicht zu dieser Anmeldung.")
@@ -615,7 +631,7 @@ func ssoErlaubt(liste string, n SSONutzer) bool {
 func (s *SSO) abmelden(w http.ResponseWriter, r *http.Request) {
 	var alt ssoSitzung
 	lokal := s.lesen(r, ssoKeks, &alt) && alt.Lokal
-	ssoLoeschen(w, r, ssoKeks)
+	ssoLoeschen(w, r, s.keksName(ssoKeks))
 	if lokal && s.Geschuetzt() {
 		http.Redirect(w, r, "/sso/seite?abgemeldet=1", http.StatusFound)
 		return
