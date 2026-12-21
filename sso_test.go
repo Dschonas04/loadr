@@ -304,3 +304,20 @@ func TestSSOAusBeendetSitzungen(t *testing.T) {
 		t.Fatal("SSO-Sitzung gilt weiter, obwohl SSO aus ist")
 	}
 }
+
+// Beginnt die Anmeldung unter einem anderen Host als der eingestellten
+// Adresse, wechselt sie zuerst dorthin. Sonst kommt der Rückweg-Keks beim
+// Rücksprung vom Anbieter nicht mit und die Anmeldung gilt als abgelaufen.
+func TestSSOStartWechseltZurAdresse(t *testing.T) {
+	s := NeuesSSO("Test", filepath.Join(t.TempDir(), "sso.json"), "TEST_SSO_AUS")
+	s.k = SSOKonfig{Aktiv: true, Aussteller: "https://anbieter.example", ClientID: "app", Adresse: "https://10.0.2.7:8097"}
+	req := httptest.NewRequest(http.MethodGet, "https://vm-debian-docker:8097/sso/start?ziel=%2Fx", nil)
+	w := httptest.NewRecorder()
+	s.start(w, req)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://10.0.2.7:8097/sso/start?ziel=%2Fx" {
+		t.Fatalf("kein Wechsel zur Adresse: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if len(w.Result().Cookies()) != 0 {
+		t.Fatal("Keks unter falschem Host gesetzt")
+	}
+}

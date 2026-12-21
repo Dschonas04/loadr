@@ -410,6 +410,13 @@ func (s *SSO) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k := s.konfig()
+	// Der Keks für den Rückweg gilt nur für den Host, unter dem die Anmeldung
+	// beginnt. Der Anbieter schickt aber an die eingestellte Adresse zurück.
+	// Weicht der Host ab, zuerst dorthin wechseln, sonst fehlt der Keks.
+	if basis, err := url.Parse(s.basis(r)); err == nil && basis.Host != "" && !strings.EqualFold(basis.Host, r.Host) {
+		http.Redirect(w, r, strings.TrimSuffix(basis.String(), "/")+r.URL.RequestURI(), http.StatusFound)
+		return
+	}
 	a, err := s.anbieter(r.Context(), k.Aussteller)
 	if err != nil {
 		s.fehlerSeite(w, err.Error())

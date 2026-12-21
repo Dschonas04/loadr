@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.2.1
+
+- Anmeldung über einen anderen Hostnamen als die eingestellte Adresse (z. B. vm-debian-docker statt 10.0.2.7) endete mit „Die Anmeldung ist abgelaufen“. Der Start wechselt jetzt zuerst zur eingestellten Adresse.
+
 ## 1.2.0
 
 - Meldet fertige Dateien an Jellyfin, die Bibliothek zeigt sie sofort ohne vollen Scan (`LOADR_JELLYFIN_*`)
