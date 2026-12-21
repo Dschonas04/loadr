@@ -1,6 +1,7 @@
 FROM golang:1.27.5-trixie AS bau
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY *.go ./
 COPY web ./web
 ARG VERSION=dev
