@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,16 +122,16 @@ func (v *Vorschauen) quelle(k string) string {
 // Ansehen fragt yt-dlp nach den Angaben zu einer Adresse, ohne zu laden.
 func (y *YtDlp) Ansehen(ctx context.Context, adresse string) (ytInfo, error) {
 	var info ytInfo
-	u, err := url.Parse(strings.TrimSpace(adresse))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return info, errors.New("keine gültige Adresse")
+	adresse, err := webAdresse(adresse)
+	if err != nil {
+		return info, err
 	}
 	lauf, fertig := context.WithTimeout(ctx, 60*time.Second)
 	defer fertig()
 	args := []string{"-J", "--flat-playlist", "--no-warnings", "--color", "never",
 		"--cache-dir", filepath.Join(y.e.Stand, "cache")}
 	args = append(args, y.potArgs()...)
-	args = append(args, "--", u.String())
+	args = append(args, "--", adresse)
 	c := y.befehl(lauf, args...)
 	var fehlerAus strings.Builder
 	c.Stderr = &fehlerAus
@@ -140,7 +140,7 @@ func (y *YtDlp) Ansehen(ctx context.Context, adresse string) (ytInfo, error) {
 		return info, errors.New("die Seite antwortet zu langsam")
 	}
 	if err != nil {
-		return info, errors.New(yterror(fehlerAus.String()))
+		return info, errors.New(letzterFehler(fehlerAus.String()))
 	}
 	if err := json.Unmarshal(out, &info); err != nil {
 		return info, errors.New("Antwort von yt-dlp nicht lesbar")
@@ -148,44 +148,34 @@ func (y *YtDlp) Ansehen(ctx context.Context, adresse string) (ytInfo, error) {
 	return info, nil
 }
 
-// yterror holt die letzte ERROR-Zeile aus der Ausgabe.
-func yterror(s string) string {
-	letzte := ""
+// letzterFehler holt die letzte ERROR-Zeile aus der Ausgabe.
+func letzterFehler(s string) string {
+	letzte := "yt-dlp kennt diese Adresse nicht"
 	for z := range strings.Lines(s) {
-		z = strings.TrimSpace(z)
-		if strings.HasPrefix(z, "ERROR:") {
-			letzte = strings.TrimSpace(strings.TrimPrefix(z, "ERROR:"))
+		if f, ok := strings.CutPrefix(strings.TrimSpace(z), "ERROR:"); ok {
+			letzte = strings.TrimSpace(f)
 		}
-	}
-	if letzte == "" {
-		return "yt-dlp kennt diese Adresse nicht"
 	}
 	return letzte
 }
 
 func vorschauAus(info ytInfo) Vorschau {
-	v := Vorschau{Titel: info.Title, Kanal: or(info.Channel, info.Uploader), Seite: info.Extractor,
+	v := Vorschau{Titel: info.Title, Kanal: cmp.Or(info.Channel, info.Uploader), Seite: info.Extractor,
 		Dauer: info.Duration, Datum: info.UploadDate, Aufrufe: info.ViewCount}
 	if info.Type == "playlist" || len(info.Entries) > 0 {
 		v.Playlist = true
 		v.Anzahl = max(info.PlaylistCount, len(info.Entries))
-		for i, e := range info.Entries {
-			if i == 50 {
-				break
-			}
+		for _, e := range info.Entries[:min(50, len(info.Entries))] {
 			v.Eintraege = append(v.Eintraege, VorschauEintrag{Titel: e.Title, Dauer: e.Duration})
 		}
 	}
-	hoehen := map[int]bool{}
 	for _, f := range info.Formats {
 		if f.Height > 0 && f.VCodec != "none" {
-			hoehen[f.Height] = true
+			v.Hoehen = append(v.Hoehen, f.Height)
 		}
 	}
-	for h := range hoehen {
-		v.Hoehen = append(v.Hoehen, h)
-	}
 	slices.Sort(v.Hoehen)
+	v.Hoehen = slices.Compact(v.Hoehen)
 	return v
 }
 
@@ -229,29 +219,17 @@ const bildHoechstens = 4 << 20
 
 // Bilder legt Vorschaubilder im Stand-Ordner ab und liefert sie aus.
 type Bilder struct {
-	ordner string
-	mu     sync.Mutex
-	laeuft map[string]*sync.Mutex
+	ordner  string
+	sperren sync.Map // Name → *sync.Mutex, damit ein Bild nur einmal entsteht
 }
 
 func NeueBilder(stand string) *Bilder {
 	o := filepath.Join(stand, "bilder")
 	_ = os.MkdirAll(o, 0o755)
-	return &Bilder{ordner: o, laeuft: map[string]*sync.Mutex{}}
+	return &Bilder{ordner: o}
 }
 
 func (b *Bilder) pfad(name string) string { return filepath.Join(b.ordner, name) }
-
-func (b *Bilder) sperre(name string) *sync.Mutex {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	m, ok := b.laeuft[name]
-	if !ok {
-		m = &sync.Mutex{}
-		b.laeuft[name] = m
-	}
-	return m
-}
 
 // Holen gibt den Pfad des Bildes; erzeugen wird nur aufgerufen, wenn es fehlt.
 // Ein Fehlschlag wird als leere Datei gemerkt, damit nicht jede Anfrage es neu versucht.
@@ -260,9 +238,11 @@ func (b *Bilder) Holen(name string, erzeugen func(ziel string) error) (string, b
 	if info, err := os.Stat(p); err == nil {
 		return p, info.Size() > 0
 	}
-	m := b.sperre(name)
+	sperre, _ := b.sperren.LoadOrStore(name, &sync.Mutex{})
+	m := sperre.(*sync.Mutex)
 	m.Lock()
 	defer m.Unlock()
+	defer b.sperren.Delete(name)
 	if info, err := os.Stat(p); err == nil {
 		return p, info.Size() > 0
 	}
@@ -283,11 +263,11 @@ func (b *Bilder) Vergessen(name string) { _ = os.Remove(b.pfad(name)) }
 // ausNetz lädt ein Bild von einer öffentlichen Adresse.
 func ausNetz(quelle string) func(string) error {
 	return func(ziel string) error {
-		u, err := url.Parse(quelle)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-			return errors.New("ungültige Bildadresse")
+		adresse, err := webAdresse(quelle)
+		if err != nil {
+			return err
 		}
-		r, err := bildClient.Get(u.String())
+		r, err := bildClient.Get(adresse)
 		if err != nil {
 			return err
 		}
@@ -311,7 +291,11 @@ func ausNetz(quelle string) func(string) error {
 
 // ausDatei holt das eingebettete Titelbild einer Video- oder Audiodatei mit ffmpeg,
 // sonst ein Bild aus den ersten Sekunden des Videos.
+//
+// Verlässt der Browser die Seite, läuft ffmpeg trotzdem zu Ende: Holen merkt
+// sich einen Abbruch sonst dauerhaft als „kein Bild“.
 func ausDatei(ctx context.Context, datei string) func(string) error {
+	ctx = context.WithoutCancel(ctx)
 	return func(ziel string) error {
 		versuch := func(args ...string) error {
 			lauf, fertig := context.WithTimeout(ctx, 20*time.Second)

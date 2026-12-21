@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.2.3
+
+- Playlists: Dateien, deren Name das Ende eines anderen Namens ist (`1.mp3` nach `Teil 11.mp3`), fehlten in der Dateiliste des Auftrags und in der Meldung an Jellyfin
+- Titelbilder: Wer die Seite Dateien verließ, während ein Bild entstand, sah für diese Datei dauerhaft kein Bild mehr
+- Code vereinfacht: Hilfen aus dem Baukasten (`web`) und der Standardbibliothek statt eigener Kopien
+
 ## 1.2.2
 
 - SSO: eigene Keks-Namen je App. Apps auf demselben Host überschrieben sich Sitzung und Rückweg, die Anmeldung endete mit „Die Anmeldung ist abgelaufen“. Einmal neu anmelden nötig.

@@ -79,13 +79,15 @@
     return "sonst";
   }
 
+  function melden(fehler) { alert(fehler.message); }
+
   function knopf(text, klick, klasse) {
     var b = el("button", "klein" + (klasse ? " " + klasse : ""), text);
     b.type = "button";
     b.addEventListener("click", function (ev) {
       ev.stopPropagation();
       b.disabled = true;
-      Promise.resolve(klick()).catch(function (e) { alert(e.message); }).then(function () { b.disabled = false; });
+      Promise.resolve(klick()).catch(melden).then(function () { b.disabled = false; });
     });
     return b;
   }
@@ -147,6 +149,8 @@
   };
   var FORMAT = { mp4: "MP4", beliebig: "Video", m4a: "M4A", mp3: "MP3", opus: "Opus" };
 
+  function offen(a) { return a.status === "wartet" || a.status === "laeuft"; }
+
   function optionenText(a) {
     var t = [];
     if (a.ordner) t.push("Ordner " + a.ordner);
@@ -175,7 +179,7 @@
     kopf.appendChild(links);
 
     var kn = el("div", "knoepfe");
-    if (a.status === "wartet" || a.status === "laeuft") {
+    if (offen(a)) {
       kn.appendChild(knopf("Abbrechen", function () { return api("POST", "/api/auftraege/" + a.id + "/abbrechen"); }));
     } else {
       if (a.status === "fertig" && a.dateien && a.dateien.length === 1 && artVon(a.dateien[0]) !== "sonst") {
@@ -267,10 +271,10 @@
   var letzteListe = [];
   function schlangeZeigen(liste) {
     letzteListe = liste;
-    var laufend = liste.filter(function (a) { return a.status === "laeuft" || a.status === "wartet"; }).reverse();
+    var laufend = liste.filter(offen).reverse();
     var q = ($("erledigt-suche") ? $("erledigt-suche").value : "").toLowerCase();
     var erledigt = liste.filter(function (a) {
-      if (a.status === "laeuft" || a.status === "wartet") return false;
+      if (offen(a)) return false;
       return !q || (a.titel || "").toLowerCase().indexOf(q) >= 0 || a.url.toLowerCase().indexOf(q) >= 0;
     });
     zeigen("laufend", laufend, ["Nichts in der Warteschlange", "Adresse oben einfügen und Herunterladen drücken."]);
@@ -331,9 +335,15 @@
         haken.forEach(function (h) { localStorage.setItem("loadr." + h, $(h).checked ? "1" : ""); });
       } catch (e) {}
     };
+    var gewaehlteOptionen = function () {
+      return {
+        nurEinzeln: $("nurEinzeln").checked, untertitel: art === "video" && $("untertitel").checked,
+        kapitel: $("kapitel").checked, werbung: $("werbung").checked,
+        start: $("start").value.trim(), ende: $("ende").value.trim()
+      };
+    };
     var zusammenfassen = function () {
-      var t = optionenText({ nurEinzeln: $("nurEinzeln").checked, untertitel: art === "video" && $("untertitel").checked,
-        kapitel: $("kapitel").checked, werbung: $("werbung").checked, start: $("start").value.trim(), ende: $("ende").value.trim() });
+      var t = optionenText(gewaehlteOptionen());
       $("mehr-zusammenfassung").textContent = t ? "(" + t + ")" : "";
     };
 
@@ -364,6 +374,18 @@
     // ----- Vorschau -----
     var vorschau = $("vorschau"), vorschauZeit, vorschauFuer = "", vorschauNr = 0;
     var vorschauLeeren = function () { vorschauNr++; vorschau.hidden = true; vorschau.replaceChildren(); vorschauFuer = ""; };
+    // Kasten mit Titel und Text; bild und knopf sind optional.
+    var vorschauMelden = function (klasse, titel, text, bild, knopf) {
+      var inhalt = el("div", "vorschau-inhalt"), t = el("div", "vorschau-text");
+      if (bild) inhalt.appendChild(bild);
+      t.appendChild(el("div", "titel", titel));
+      t.appendChild(el("div", "muted klein", text));
+      if (knopf) t.appendChild(knopf);
+      inhalt.appendChild(t);
+      vorschau.className = "vorschau " + klasse;
+      vorschau.hidden = false;
+      vorschau.replaceChildren(inhalt);
+    };
     var vorschauZeigen = function (v, adresse) {
       vorschau.className = "vorschau";
       var p = el("div", "vorschau-inhalt");
@@ -400,26 +422,11 @@
     var vorschauHolen = function (adresse) {
       vorschauFuer = adresse;
       var nr = ++vorschauNr;
-      vorschau.hidden = false;
-      vorschau.className = "vorschau laedt";
-      var platz = el("div", "vorschau-inhalt");
-      platz.appendChild(bildFlaeche("vorschau-bild", "", art));
-      var t = el("div", "vorschau-text");
-      t.appendChild(el("div", "titel", "Wird geprüft …"));
-      t.appendChild(el("div", "muted klein", adresse));
-      platz.appendChild(t);
-      vorschau.replaceChildren(platz);
+      vorschauMelden("laedt", "Wird geprüft …", adresse, bildFlaeche("vorschau-bild", "", art));
       api("POST", "/api/vorschau", { url: adresse }).then(function (v) {
         if (nr === vorschauNr) vorschauZeigen(v, adresse);
       }).catch(function (x) {
-        if (nr !== vorschauNr) return;
-        vorschau.className = "vorschau fehlt";
-        var p = el("div", "vorschau-inhalt");
-        var t2 = el("div", "vorschau-text");
-        t2.appendChild(el("div", "titel", "Keine Vorschau"));
-        t2.appendChild(el("div", "muted klein", x.message));
-        p.appendChild(t2);
-        vorschau.replaceChildren(p);
+        if (nr === vorschauNr) vorschauMelden("fehlt", "Keine Vorschau", x.message);
       });
     };
     var vorschauPruefen = function () {
@@ -462,12 +469,11 @@
       merken();
       var knopfE = form.querySelector("button[type=submit]");
       knopfE.disabled = true;
-      var daten = {
-        url: feld.value, format: fmt.value, qualitaet: art === "audio" ? "beste" : qual.value, ordner: ordner.value.trim(),
-        nurEinzeln: $("nurEinzeln").checked, untertitel: art === "video" && $("untertitel").checked,
-        kapitel: $("kapitel").checked, werbung: $("werbung").checked,
-        start: $("start").value.trim(), ende: $("ende").value.trim()
-      };
+      var daten = gewaehlteOptionen();
+      daten.url = feld.value;
+      daten.format = fmt.value;
+      daten.qualitaet = art === "audio" ? "beste" : qual.value;
+      daten.ordner = ordner.value.trim();
       api("POST", "/api/auftraege", daten)
         .then(function () {
           feld.value = ""; $("start").value = ""; $("ende").value = "";
@@ -482,10 +488,10 @@
 
     document.querySelectorAll("[data-aufraeumen]").forEach(function (b) {
       b.addEventListener("click", function () {
-        api("POST", "/api/aufraeumen" + (b.dataset.aufraeumen === "0" ? "?alle=1" : "")).catch(function (x) { alert(x.message); });
+        api("POST", "/api/aufraeumen" + (b.dataset.aufraeumen === "0" ? "?alle=1" : "")).catch(melden);
       });
     });
-    $("alle-nochmal").addEventListener("click", function () { api("POST", "/api/wiederholen").catch(function (x) { alert(x.message); }); });
+    $("alle-nochmal").addEventListener("click", function () { api("POST", "/api/wiederholen").catch(melden); });
     $("erledigt-suche").addEventListener("input", function () { schlangeZeigen(letzteListe); });
 
     // Adresse aus dem Lesezeichen (?url=…)
@@ -496,15 +502,8 @@
       feld.value = mitgegeben.trim();
       groesseAnpassen();
       vorschauFuer = feld.value;
-      vorschau.hidden = false;
-      vorschau.className = "vorschau fehlt";
-      var hinweis = el("div", "vorschau-inhalt");
-      var ht = el("div", "vorschau-text");
-      ht.appendChild(el("div", "titel", "Adresse aus dem Lesezeichen"));
-      ht.appendChild(el("div", "muted klein", feld.value));
-      ht.appendChild(knopf("Vorschau laden", function () { vorschauHolen(feld.value.trim()); }));
-      hinweis.appendChild(ht);
-      vorschau.replaceChildren(hinweis);
+      vorschauMelden("fehlt", "Adresse aus dem Lesezeichen", feld.value, null,
+        knopf("Vorschau laden", function () { vorschauHolen(feld.value.trim()); }));
     }
 
     uebersichtLaden();

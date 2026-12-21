@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +32,7 @@ type YtDlp struct {
 
 func NeuesYtDlp(e Einstellung) *YtDlp { return &YtDlp{e: e} }
 
-// Stand für die Einstellungsseite.
+// YtDlpStand zeigt die Einstellungsseite.
 type YtDlpStand struct {
 	Version  string    `json:"version"`
 	Geprueft time.Time `json:"geprueft,omitzero"`
@@ -113,8 +115,7 @@ func letzteZeile(s string) string {
 
 // formatArgs übersetzt Qualität und Format in Schalter für yt-dlp.
 func formatArgs(qualitaet, format string) []string {
-	switch format {
-	case "m4a", "mp3", "opus":
+	if istAudio(format) {
 		args := []string{"-f", "ba/b", "-x", "--audio-format", format}
 		if format == "mp3" {
 			args = append(args, "--audio-quality", "0")
@@ -179,11 +180,9 @@ func istAudio(format string) bool { return format == "m4a" || format == "mp3" ||
 
 // optionArgs übersetzt die Zusatzwünsche eines Auftrags.
 func optionArgs(a Auftrag) []string {
-	var args []string
+	args := []string{"--yes-playlist"}
 	if a.NurEinzeln {
-		args = append(args, "--no-playlist")
-	} else {
-		args = append(args, "--yes-playlist")
+		args = []string{"--no-playlist"}
 	}
 	if a.Untertitel && !istAudio(a.Format) {
 		args = append(args, "--write-subs", "--write-auto-subs", "--sub-langs", "de.*,en.*,-live_chat", "--embed-subs")
@@ -195,15 +194,8 @@ func optionArgs(a Auftrag) []string {
 		args = append(args, "--sponsorblock-remove", "sponsor,selfpromo,interaction")
 	}
 	if a.Start != "" || a.Ende != "" {
-		von, bis := a.Start, a.Ende
-		if von == "" {
-			von = "0"
-		}
-		if bis == "" {
-			bis = "inf"
-		}
 		// Ohne genaue Schnitte beginnt der Ausschnitt am vorigen Schlüsselbild, oft Sekunden zu früh.
-		args = append(args, "--download-sections", "*"+von+"-"+bis, "--force-keyframes-at-cuts")
+		args = append(args, "--download-sections", "*"+cmp.Or(a.Start, "0")+"-"+cmp.Or(a.Ende, "inf"), "--force-keyframes-at-cuts")
 	}
 	return args
 }
@@ -315,7 +307,7 @@ func (m Meldung) anwenden(a *Auftrag) {
 		}
 		a.Prozent = anteil * 100
 	}
-	if m.Datei != "" && !strings.Contains(strings.Join(a.Dateien, "\x00"), m.Datei) {
+	if m.Datei != "" && !slices.Contains(a.Dateien, m.Datei) {
 		a.Dateien = append(a.Dateien, m.Datei)
 	}
 }
@@ -344,9 +336,9 @@ func (y *YtDlp) Laden(ctx context.Context, a Auftrag, melden func(Meldung)) erro
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
 			z := strings.TrimSpace(sc.Text())
-			if strings.HasPrefix(z, "ERROR:") {
+			if f, ok := strings.CutPrefix(z, "ERROR:"); ok {
 				mu.Lock()
-				letzterFehler = strings.TrimSpace(strings.TrimPrefix(z, "ERROR:"))
+				letzterFehler = strings.TrimSpace(f)
 				mu.Unlock()
 				continue
 			}
@@ -364,8 +356,6 @@ func (y *YtDlp) Laden(ctx context.Context, a Auftrag, melden func(Meldung)) erro
 		return ctx.Err()
 	}
 	if err != nil {
-		mu.Lock()
-		defer mu.Unlock()
 		if letzterFehler != "" {
 			return errors.New(letzterFehler)
 		}

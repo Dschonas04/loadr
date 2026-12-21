@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path"
@@ -19,6 +21,9 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/Dschonas04/baukasten/sso"
+	"github.com/Dschonas04/baukasten/web"
 )
 
 //go:embed web
@@ -29,7 +34,7 @@ type Dienst struct {
 	e   Einstellung
 	s   *Schlange
 	y   *YtDlp
-	sso *SSO
+	sso *sso.SSO
 	b   *Bilder
 	v   Vorschauen
 
@@ -46,7 +51,7 @@ func (d *Dienst) Wege() http.Handler {
 	m.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, statisch, "zeichen.svg")
 	})
-	m.HandleFunc("GET /gesund", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	m.HandleFunc("GET /gesund", web.Gesund)
 
 	m.HandleFunc("GET /{$}", d.seite("laden"))
 	m.HandleFunc("GET /dateien", d.seite("dateien"))
@@ -59,7 +64,7 @@ func (d *Dienst) Wege() http.Handler {
 	m.HandleFunc("DELETE /api/auftraege/{id}", d.mitID(d.s.Entfernen))
 	m.HandleFunc("POST /api/aufraeumen", d.aufraeumen)
 	m.HandleFunc("POST /api/wiederholen", func(w http.ResponseWriter, r *http.Request) {
-		antworten(w, http.StatusOK, map[string]int{"neu": d.s.AlleWiederholen()})
+		web.AlsJSON(w, http.StatusOK, map[string]int{"neu": d.s.AlleWiederholen()})
 	})
 	m.HandleFunc("POST /api/vorschau", d.vorschau)
 	m.HandleFunc("GET /api/uebersicht", d.uebersicht)
@@ -72,13 +77,13 @@ func (d *Dienst) Wege() http.Handler {
 	m.HandleFunc("DELETE /api/dateien/{name...}", d.dateiLoeschen)
 	m.HandleFunc("GET /holen/{name...}", d.dateiHolen)
 
-	m.HandleFunc("GET /api/ytdlp", func(w http.ResponseWriter, r *http.Request) { antworten(w, http.StatusOK, d.y.Stand()) })
+	m.HandleFunc("GET /api/ytdlp", func(w http.ResponseWriter, r *http.Request) { web.AlsJSON(w, http.StatusOK, d.y.Stand()) })
 	m.HandleFunc("POST /api/ytdlp/aktualisieren", func(w http.ResponseWriter, r *http.Request) {
 		if err := d.y.Aktualisieren(r.Context()); err != nil {
 			fehler(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		antworten(w, http.StatusOK, d.y.Stand())
+		web.AlsJSON(w, http.StatusOK, d.y.Stand())
 	})
 
 	return protokoll(sicherheitsKoepfe(gleicheHerkunft(d.sso.Schutz(m))))
@@ -129,21 +134,15 @@ func zwischenspeichern(n http.Handler) http.Handler {
 	})
 }
 
-func antworten(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 func fehler(w http.ResponseWriter, code int, text string) {
-	antworten(w, code, map[string]string{"fehler": text})
+	web.AlsJSON(w, code, map[string]string{"fehler": text})
 }
 
 // ---------- Seiten ----------
 
 type seitenDaten struct {
 	App, Titel, Seite string
-	Nutzer            SSONutzer
+	Nutzer            sso.SSONutzer
 	Geschuetzt        bool
 	Version           string
 	E                 Einstellung
@@ -200,7 +199,7 @@ func (d *Dienst) seite(name string) http.HandlerFunc {
 // ---------- Aufträge ----------
 
 func (d *Dienst) auftraege(w http.ResponseWriter, r *http.Request) {
-	antworten(w, http.StatusOK, d.s.Liste())
+	web.AlsJSON(w, http.StatusOK, d.s.Liste())
 }
 
 type anlegenAnfrage struct {
@@ -217,30 +216,14 @@ func (d *Dienst) anlegen(w http.ResponseWriter, r *http.Request) {
 		fehler(w, http.StatusBadRequest, "Anfrage nicht lesbar")
 		return
 	}
-	adressen := a.URLs
-	for _, z := range strings.FieldsFunc(a.URL, func(r rune) bool { return r == '\n' || r == ' ' || r == '\t' || r == '\r' }) {
-		adressen = append(adressen, z)
-	}
-	if a.Qualitaet == "" {
-		a.Qualitaet = "beste"
-	}
-	if a.Format == "" {
-		a.Format = "mp4"
-	}
+	adressen := append(a.URLs, strings.Fields(a.URL)...)
 	n, _ := d.sso.Wer(r)
-	neu, err := d.s.Anlegen(adressen, a.Qualitaet, a.Format, or(n.Nutzer, n.Name), a.Optionen)
+	neu, err := d.s.Anlegen(adressen, cmp.Or(a.Qualitaet, "beste"), cmp.Or(a.Format, "mp4"), cmp.Or(n.Nutzer, n.Name), a.Optionen)
 	if err != nil {
 		fehler(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	antworten(w, http.StatusCreated, neu)
-}
-
-func or(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	web.AlsJSON(w, http.StatusCreated, neu)
 }
 
 func (d *Dienst) mitID(tun func(string) error) http.HandlerFunc {
@@ -259,7 +242,7 @@ func (d *Dienst) mitID(tun func(string) error) http.HandlerFunc {
 
 func (d *Dienst) aufraeumen(w http.ResponseWriter, r *http.Request) {
 	n := d.s.Aufraeumen(r.URL.Query().Get("alle") != "1")
-	antworten(w, http.StatusOK, map[string]int{"entfernt": n})
+	web.AlsJSON(w, http.StatusOK, map[string]int{"entfernt": n})
 }
 
 // ereignisse schickt den Stand der Schlange per Server-Sent Events, höchstens
@@ -366,7 +349,7 @@ func (d *Dienst) dateienListe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slices.SortFunc(liste, func(a, b DateiEintrag) int { return b.Geaendert.Compare(a.Geaendert) })
-	antworten(w, http.StatusOK, liste)
+	web.AlsJSON(w, http.StatusOK, liste)
 }
 
 func (d *Dienst) dateiHolen(w http.ResponseWriter, r *http.Request) {
@@ -396,20 +379,8 @@ func (d *Dienst) dateiHolen(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("anzeigen") == "1" && dateiArt(name) != "sonst" {
 		art = "inline"
 	}
-	w.Header().Set("Content-Disposition", art+"; filename*=UTF-8''"+urlEscape(path.Base(name)))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(art, map[string]string{"filename": path.Base(name)}))
 	http.ServeContent(w, r, path.Base(name), info.ModTime(), f)
-}
-
-func urlEscape(s string) string {
-	var b strings.Builder
-	for _, c := range []byte(s) {
-		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-._~", c) >= 0 {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
 }
 
 func (d *Dienst) dateiLoeschen(w http.ResponseWriter, r *http.Request) {
@@ -461,7 +432,7 @@ func (d *Dienst) vorschau(w http.ResponseWriter, r *http.Request) {
 		v.Schluessel = k
 		v.Bild = "/bild/v/" + k
 	}
-	antworten(w, http.StatusOK, v)
+	web.AlsJSON(w, http.StatusOK, v)
 }
 
 func bildSenden(w http.ResponseWriter, r *http.Request, p string, ok bool) {
@@ -486,13 +457,7 @@ func (d *Dienst) bildVorschau(w http.ResponseWriter, r *http.Request) {
 
 func (d *Dienst) bildAuftrag(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var quelle string
-	for _, a := range d.s.Liste() {
-		if a.ID == id {
-			quelle = a.Bildquelle
-			break
-		}
-	}
+	quelle := d.s.Bildquelle(id)
 	if quelle == "" {
 		http.NotFound(w, r)
 		return
@@ -551,5 +516,5 @@ func (d *Dienst) uebersicht(w http.ResponseWriter, r *http.Request) {
 		})
 		_ = wurzel.Close()
 	}
-	antworten(w, http.StatusOK, u)
+	web.AlsJSON(w, http.StatusOK, u)
 }

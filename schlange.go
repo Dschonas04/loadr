@@ -59,6 +59,16 @@ type Auftrag struct {
 	abbrechen bool
 }
 
+// neuEinstellen setzt den Auftrag auf Anfang, er wartet dann wieder.
+func (a *Auftrag) neuEinstellen() {
+	a.Status, a.Fehler, a.Schritt = Wartet, "", ""
+	a.Prozent, a.Tempo, a.Rest = 0, 0, 0
+	a.Beendet = time.Time{}
+}
+
+// offen heißt: wartet oder läuft.
+func (a *Auftrag) offen() bool { return a.Status == Wartet || a.Status == Laeuft }
+
 // Optionen sind Zusatzwünsche zu einem Auftrag.
 type Optionen struct {
 	Ordner     string `json:"ordner,omitempty"`     // Unterordner im Ziel
@@ -113,7 +123,7 @@ type Schlange struct {
 	Erledigt func(a Auftrag)
 }
 
-func (s *Schlange) vergessen(ids []string) {
+func (s *Schlange) vergessen(ids ...string) {
 	if s.Vergessen == nil {
 		return
 	}
@@ -141,7 +151,7 @@ func NeueSchlange(e Einstellung, y *YtDlp) (*Schlange, error) {
 	// Was beim letzten Stopp lief, kommt wieder in die Schlange.
 	for _, a := range s.liste {
 		if a.Status == Laeuft {
-			a.Status, a.Prozent, a.Tempo, a.Rest, a.Schritt = Wartet, 0, 0, 0, ""
+			a.neuEinstellen()
 		}
 	}
 	return s, nil
@@ -151,6 +161,15 @@ func neueID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// webAdresse lässt nur vollständige http- und https-Adressen zu.
+func webAdresse(s string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("keine gültige Adresse: " + s)
+	}
+	return u.String(), nil
 }
 
 // Anlegen prüft die Angaben und stellt einen Auftrag je Adresse ein.
@@ -166,15 +185,14 @@ func (s *Schlange) Anlegen(adressen []string, qualitaet, format, von string, o O
 	}
 	var neu []*Auftrag
 	for _, a := range adressen {
-		a = strings.TrimSpace(a)
-		if a == "" {
+		if a = strings.TrimSpace(a); a == "" {
 			continue
 		}
-		u, err := url.Parse(a)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, errors.New("keine gültige Adresse: " + a)
+		adresse, err := webAdresse(a)
+		if err != nil {
+			return nil, err
 		}
-		neu = append(neu, &Auftrag{ID: neueID(), URL: u.String(), Qualitaet: qualitaet, Format: format,
+		neu = append(neu, &Auftrag{ID: neueID(), URL: adresse, Qualitaet: qualitaet, Format: format,
 			Von: von, Angelegt: time.Now().UTC(), Status: Wartet, Optionen: o})
 	}
 	if len(neu) == 0 {
@@ -220,6 +238,16 @@ func (s *Schlange) finden(id string) *Auftrag {
 	return nil
 }
 
+// Bildquelle gibt die Adresse des Vorschaubilds, leer bei unbekanntem Auftrag.
+func (s *Schlange) Bildquelle(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.finden(id); a != nil {
+		return a.Bildquelle
+	}
+	return ""
+}
+
 var ErrUnbekannt = errors.New("Auftrag nicht gefunden")
 
 // Abbrechen stoppt einen laufenden oder wartenden Auftrag.
@@ -252,12 +280,11 @@ func (s *Schlange) Wiederholen(id string) error {
 		s.mu.Unlock()
 		return ErrUnbekannt
 	}
-	if a.Status == Laeuft || a.Status == Wartet {
+	if a.offen() {
 		s.mu.Unlock()
 		return errors.New("Auftrag läuft noch")
 	}
-	a.Status, a.Fehler, a.Prozent, a.Tempo, a.Rest, a.Schritt = Wartet, "", 0, 0, 0, ""
-	a.Beendet = time.Time{}
+	a.neuEinstellen()
 	s.mu.Unlock()
 	s.geaendert(true)
 	s.wecken()
@@ -270,8 +297,7 @@ func (s *Schlange) AlleWiederholen() int {
 	n := 0
 	for _, a := range s.liste {
 		if a.Status == Gescheitert {
-			a.Status, a.Fehler, a.Prozent, a.Tempo, a.Rest, a.Schritt = Wartet, "", 0, 0, 0, ""
-			a.Beendet = time.Time{}
+			a.neuEinstellen()
 			n++
 		}
 	}
@@ -291,13 +317,13 @@ func (s *Schlange) Entfernen(id string) error {
 		s.mu.Unlock()
 		return ErrUnbekannt
 	}
-	if st := s.liste[i].Status; st == Laeuft || st == Wartet {
+	if s.liste[i].offen() {
 		s.mu.Unlock()
 		return errors.New("erst abbrechen")
 	}
 	s.liste = slices.Delete(s.liste, i, i+1)
 	s.mu.Unlock()
-	s.vergessen([]string{id})
+	s.vergessen(id)
 	s.geaendert(true)
 	return nil
 }
@@ -305,25 +331,20 @@ func (s *Schlange) Entfernen(id string) error {
 // Aufraeumen entfernt alle beendeten Aufträge; nurFertige lässt Fehler stehen.
 func (s *Schlange) Aufraeumen(nurFertige bool) int {
 	s.mu.Lock()
-	vorher := len(s.liste)
 	var weg []string
 	s.liste = slices.DeleteFunc(s.liste, func(a *Auftrag) bool {
-		raus := a.Status == Fertig
-		if !nurFertige {
-			raus = raus || a.Status == Gescheitert || a.Status == Abgebrochen
-		}
+		raus := a.Status == Fertig || !nurFertige && !a.offen()
 		if raus {
 			weg = append(weg, a.ID)
 		}
 		return raus
 	})
-	n := vorher - len(s.liste)
 	s.mu.Unlock()
-	s.vergessen(weg)
-	if n > 0 {
+	s.vergessen(weg...)
+	if len(weg) > 0 {
 		s.geaendert(true)
 	}
-	return n
+	return len(weg)
 }
 
 // Arbeiten startet wartende Aufträge, bis zu Parallel gleichzeitig.
@@ -390,21 +411,20 @@ func (s *Schlange) ausfuehren(ctx context.Context, a *Auftrag) {
 	default:
 		a.Status, a.Prozent, a.Fehler = Fertig, 100, ""
 	}
-	st := a.Status
 	kopie := *a
 	kopie.Dateien = slices.Clone(a.Dateien)
 	s.mu.Unlock()
-	if st == Fertig && s.Erledigt != nil {
+	if kopie.Status == Fertig && s.Erledigt != nil {
 		s.Erledigt(kopie)
 	}
 	// Teildateien bleiben nur liegen, wenn der Dienst endet: dann geht es beim Start weiter.
-	if st != Wartet {
-		if err := os.RemoveAll(s.y.Zwischenordner(a.ID)); err != nil {
-			log.Printf("Zwischenordner %s: %v", a.ID, err)
+	if kopie.Status != Wartet {
+		if err := os.RemoveAll(s.y.Zwischenordner(kopie.ID)); err != nil {
+			log.Printf("Zwischenordner %s: %v", kopie.ID, err)
 		}
 	}
-	if st == Gescheitert {
-		log.Printf("Auftrag %s gescheitert: %s", a.ID, a.Fehler)
+	if kopie.Status == Gescheitert {
+		log.Printf("Auftrag %s gescheitert: %s", kopie.ID, kopie.Fehler)
 	}
 	s.geaendert(true)
 }

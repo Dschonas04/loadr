@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -62,6 +65,32 @@ func TestAuswerten(t *testing.T) {
 	m, _ = auswerten("LOADR_DATEI|/d/Ordner/x.mp4", "/d")
 	if m.Datei != "Ordner/x.mp4" {
 		t.Fatalf("Datei: %q", m.Datei)
+	}
+}
+
+func TestDateienMitGleichemEnde(t *testing.T) {
+	a := &Auftrag{}
+	for _, d := range []string{"Teil 11.mp3", "1.mp3", "1.mp3"} {
+		Meldung{Datei: d}.anwenden(a)
+	}
+	if !slices.Equal(a.Dateien, []string{"Teil 11.mp3", "1.mp3"}) {
+		t.Fatalf("Dateien: %q", a.Dateien)
+	}
+}
+
+// Schließt jemand die Seite, darf kein leeres Bild gemerkt werden.
+func TestBildTrotzAbbruch(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ohne ffmpeg")
+	}
+	video := filepath.Join(t.TempDir(), "v.mp4")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64:d=1", video).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	ctx, abbruch := context.WithCancel(t.Context())
+	abbruch()
+	if _, ok := NeueBilder(t.TempDir()).Holen("x", ausDatei(ctx, video)); !ok {
+		t.Fatal("kein Bild nach Abbruch")
 	}
 }
 
