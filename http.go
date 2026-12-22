@@ -42,7 +42,7 @@ type Dienst struct {
 func (d *Dienst) Wege() http.Handler {
 	d.vorlagen = web.LadeVorlagen(webDateien, nil)
 	m := http.NewServeMux()
-	d.sso.Wege(m, d.nurVerwalter)
+	d.sso.Wege(m, nil)
 
 	m.Handle("GET /statisch/", web.Statisch(webDateien))
 	m.HandleFunc("GET /favicon.svg", web.Logo(webDateien))
@@ -85,27 +85,6 @@ func (d *Dienst) Wege() http.Handler {
 }
 
 // ---------- Rahmen ----------
-
-// nurVerwalter schützt Konten und SSO-Einstellung: vor der Einrichtung mit dem
-// Code aus dem Log, danach nur für eigene Konten. Wer über den Anbieter
-// angemeldet ist, lädt herunter, stellt aber nichts um.
-func (d *Dienst) nurVerwalter(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !d.sso.Geschuetzt() {
-			if d.sso.EinrichtungErlaubt(w, r) {
-				h(w, r)
-				return
-			}
-			http.Error(w, "Der Link mit dem Einrichtungscode steht im Log von Loadr.", http.StatusForbidden)
-			return
-		}
-		if n, ok := d.sso.Wer(r); ok && strings.HasPrefix(n.Kennung, "konto:") {
-			h(w, r)
-			return
-		}
-		http.Error(w, "Nur für eigene Konten von Loadr.", http.StatusForbidden)
-	}
-}
 
 func protokoll(n http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
