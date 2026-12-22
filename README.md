@@ -62,10 +62,12 @@ yt-dlp beim Verschieben der fertigen Datei.
 
 ## Anmeldung
 
-Unter Einstellungen → Konten legst du eigene Konten mit Passwort an oder trägst einen
+Beim ersten Start steht im Log ein Link mit Einrichtungscode (`/sso/konten?code=…`).
+Darüber legst du eigene Konten mit Passwort an oder trägst einen
 OpenID-Connect-Anbieter ein (Aussteller, Client-ID, Geheimnis). Die Rücksprungadresse
 beim Anbieter ist `https://<loadr>/sso/zurueck`. Sobald SSO an ist oder ein Konto
-existiert, verlangt Loadr eine Anmeldung. Die Einstellung liegt in `/state/sso.json`.
+existiert, verlangt Loadr eine Anmeldung. Konten verwaltet danach nur, wer selbst mit
+einem eigenen Konto angemeldet ist. Die Einstellung liegt in `/state/sso.json`.
 
 Spricht Loadr den Anbieter über eine eigene CA an, braucht der Container deren
 Zertifikat, etwa per `/etc/ssl/certs/ca-certificates.crt` vom Host.

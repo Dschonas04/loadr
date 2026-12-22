@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io/fs"
 	"log"
 	"mime"
@@ -20,7 +19,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
 
 	"github.com/Dschonas04/baukasten/sso"
 	"github.com/Dschonas04/baukasten/web"
@@ -38,19 +36,16 @@ type Dienst struct {
 	b   *Bilder
 	v   Vorschauen
 
-	vorlagen map[string]*template.Template
+	vorlagen web.Vorlagen
 }
 
 func (d *Dienst) Wege() http.Handler {
-	d.vorlagenLaden()
+	d.vorlagen = web.LadeVorlagen(webDateien, nil)
 	m := http.NewServeMux()
-	d.sso.Wege(m, nil)
+	d.sso.Wege(m, d.nurVerwalter)
 
-	statisch, _ := fs.Sub(webDateien, "web/statisch")
-	m.Handle("GET /statisch/", http.StripPrefix("/statisch/", zwischenspeichern(http.FileServerFS(statisch))))
-	m.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, statisch, "zeichen.svg")
-	})
+	m.Handle("GET /statisch/", web.Statisch(webDateien))
+	m.HandleFunc("GET /favicon.svg", web.Logo(webDateien))
 	m.HandleFunc("GET /gesund", web.Gesund)
 
 	m.HandleFunc("GET /{$}", d.seite("laden"))
@@ -91,6 +86,27 @@ func (d *Dienst) Wege() http.Handler {
 
 // ---------- Rahmen ----------
 
+// nurVerwalter schützt Konten und SSO-Einstellung: vor der Einrichtung mit dem
+// Code aus dem Log, danach nur für eigene Konten. Wer über den Anbieter
+// angemeldet ist, lädt herunter, stellt aber nichts um.
+func (d *Dienst) nurVerwalter(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !d.sso.Geschuetzt() {
+			if d.sso.EinrichtungErlaubt(w, r) {
+				h(w, r)
+				return
+			}
+			http.Error(w, "Der Link mit dem Einrichtungscode steht im Log von Loadr.", http.StatusForbidden)
+			return
+		}
+		if n, ok := d.sso.Wer(r); ok && strings.HasPrefix(n.Kennung, "konto:") {
+			h(w, r)
+			return
+		}
+		http.Error(w, "Nur für eigene Konten von Loadr.", http.StatusForbidden)
+	}
+}
+
 func protokoll(n http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		anfang := time.Now()
@@ -127,13 +143,6 @@ func gleicheHerkunft(n http.Handler) http.Handler {
 	})
 }
 
-func zwischenspeichern(n http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		n.ServeHTTP(w, r)
-	})
-}
-
 func fehler(w http.ResponseWriter, code int, text string) {
 	web.AlsJSON(w, code, map[string]string{"fehler": text})
 }
@@ -149,39 +158,6 @@ type seitenDaten struct {
 	Hinweis, Fehler   string
 }
 
-func kuerzel(name string) string {
-	var out []rune
-	for _, teil := range strings.Fields(name) {
-		for _, r := range teil {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
-				out = append(out, unicode.ToUpper(r))
-				break
-			}
-		}
-		if len(out) == 2 {
-			break
-		}
-	}
-	if len(out) == 0 {
-		return "?"
-	}
-	return string(out)
-}
-
-func (d *Dienst) vorlagenLaden() {
-	funktionen := template.FuncMap{"kuerzel": kuerzel}
-	rahmen, err := fs.ReadFile(webDateien, "web/vorlagen/rahmen.html")
-	if err != nil {
-		log.Fatal(err)
-	}
-	d.vorlagen = map[string]*template.Template{}
-	for _, name := range []string{"laden", "dateien", "einstellungen"} {
-		t := template.Must(template.New("rahmen").Funcs(funktionen).Parse(strings.ReplaceAll(string(rahmen), "__START__", "/")))
-		template.Must(t.ParseFS(webDateien, "web/vorlagen/nav.html", "web/vorlagen/"+name+".html"))
-		d.vorlagen[name] = t
-	}
-}
-
 var seitenTitel = map[string]string{"laden": "Herunterladen", "dateien": "Dateien", "einstellungen": "Einstellungen"}
 
 func (d *Dienst) seite(name string) http.HandlerFunc {
@@ -189,10 +165,7 @@ func (d *Dienst) seite(name string) http.HandlerFunc {
 		n, _ := d.sso.Wer(r)
 		daten := seitenDaten{App: "Loadr", Titel: seitenTitel[name], Seite: name, Nutzer: n,
 			Geschuetzt: d.sso.Geschuetzt(), Version: version, E: d.e}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := d.vorlagen[name].ExecuteTemplate(w, "rahmen", daten); err != nil {
-			log.Printf("Seite %s: %v", name, err)
-		}
+		d.vorlagen.Ausgeben(w, name, daten)
 	}
 }
 

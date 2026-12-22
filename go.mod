@@ -2,4 +2,4 @@ module loadr
 
 go 1.27.5
 
-require github.com/Dschonas04/baukasten v0.4.0
+require github.com/Dschonas04/baukasten v0.6.0

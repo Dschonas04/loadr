@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.3.0
+
+- Neues Aussehen aus dem Baukasten: farbige Seitenleiste, gerade Kanten, dichtere Tabellen, hell oder dunkel. Der Ton Grauweiß entfällt. Rahmen und Stil sind keine eigene Kopie mehr.
+- Der Einrichtungslink aus dem Log (`/sso/konten?code=…`) endete mit „Nicht freigegeben“, ein erstes Konto ließ sich nicht anlegen. Konten verwalten danach nur eigene Konten, nicht Nutzer vom Anbieter.
+
 ## 1.2.3
 
 - Playlists: Dateien, deren Name das Ende eines anderen Namens ist (`1.mp3` nach `Teil 11.mp3`), fehlten in der Dateiliste des Auftrags und in der Meldung an Jellyfin
