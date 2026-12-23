@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.5.0
+
+- Aussehen wie Nexora: warmes Hellgrau, helle Seitenleiste, runde Ecken. Schwarz bleibt der Akzent, die Linien-Symbole bleiben. Grauweiß, Reinweiß und Dunkel sind wieder wählbar.
+
 ## 1.4.0
 
 - Schwarz und Weiß statt Blau: schwarze Seitenleiste, schwarze Knöpfe, im dunklen Ton weiße. Ein anderer Akzent bleibt im Kontomenü wählbar.
