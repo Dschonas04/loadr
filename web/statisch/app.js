@@ -92,10 +92,18 @@
     return b;
   }
 
+  // Linien-Symbole von Lucide, dieselben wie im Menü.
+  var SYMBOL = {
+    play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>',
+    musik: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/></svg>'
+  };
+
   // Bild mit Ersatz: fehlt das Bild, bleibt die Fläche mit Zeichen stehen.
   function bildFlaeche(klasse, src, art, text) {
     var f = el("div", "bildflaeche " + klasse + " art-" + (art || "video"));
-    f.appendChild(el("span", "bild-zeichen", art === "audio" ? "♪" : "▶"));
+    var z = el("span", "bild-zeichen");
+    z.innerHTML = SYMBOL[art === "audio" ? "musik" : "play"];
+    f.appendChild(z);
     if (src) {
       var i = el("img");
       i.alt = "";

@@ -17,10 +17,10 @@ td.knoepfe-zelle button { margin-left: 6px; }
 .eingabe.ablage { border-color: var(--akzent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--akzent) 20%, transparent); }
 .eingabe-zeile { display: flex; gap: 8px; align-items: stretch; }
 .eingabe-zeile textarea {
-  flex: 1; min-height: 46px; height: 46px; resize: none; font-size: 16px; padding: 11px 14px; line-height: 1.45;
+  flex: 1; min-height: 48px; height: 48px; resize: none; font-size: 16px; padding: 11px 14px; line-height: 1.45;
   border-radius: var(--radius);
 }
-.eingabe-zeile button { min-height: 46px; }
+.eingabe-zeile button { min-height: 48px; }
 .umschalter { display: inline-flex; border: 1px solid var(--rand); border-radius: var(--radius2); padding: 2px; background: var(--flaeche2); gap: 2px; }
 .umschalter button { min-height: 30px; border: none; background: transparent; padding: 3px 14px; font-weight: 500; color: var(--muted); }
 .umschalter button[aria-checked="true"] { background: var(--flaeche); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -38,11 +38,11 @@ details.mehr summary .muted { font-weight: 400; }
 .bildflaeche {
   position: relative; overflow: hidden; flex: none; aspect-ratio: 16 / 9; border-radius: var(--radius2);
   background: var(--hover);
-  display: grid; place-items: center; color: color-mix(in srgb, var(--akzent) 60%, var(--muted));
+  display: grid; place-items: center; color: var(--muted);
 }
 .bildflaeche.art-audio { aspect-ratio: 1; }
 .bildflaeche img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.bildflaeche .bild-zeichen { font-size: 22px; opacity: .8; }
+.bildflaeche .bild-zeichen svg { display: block; width: 26px; height: 26px; }
 .bildflaeche.hat-bild .bild-zeichen { display: none; }
 .bildflaeche .bild-marke {
   position: absolute; right: 6px; bottom: 6px; z-index: 1; padding: 1px 6px; border-radius: var(--radius2);
@@ -50,8 +50,8 @@ details.mehr summary .muted { font-weight: 400; }
 }
 .bildflaeche.klickbar { cursor: pointer; }
 .bildflaeche.klickbar::after {
-  content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; z-index: 1;
-  font-size: 28px; color: #fff; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .15s;
+  content: ""; position: absolute; inset: 0; z-index: 1; opacity: 0;
+  background: rgba(0,0,0,.4) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23fff'%3E%3Cpath d='M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z'/%3E%3C/svg%3E") center / 32px no-repeat; transition: opacity .15s;
 }
 .bildflaeche.klickbar:hover::after { opacity: 1; }
 

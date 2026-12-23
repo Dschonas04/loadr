@@ -1,5 +1,11 @@
 # Änderungen
 
+## 1.4.0
+
+- Schwarz und Weiß statt Blau: schwarze Seitenleiste, schwarze Knöpfe, im dunklen Ton weiße. Ein anderer Akzent bleibt im Kontomenü wählbar.
+- Linien-Symbole (Lucide) in Menü und Knöpfen statt Schriftzeichen.
+- Die Akzentfarben im Kontomenü waren leere Felder, weil die Content-Security-Policy die Farbe im HTML verbot.
+
 ## 1.3.0
 
 - Neues Aussehen aus dem Baukasten: farbige Seitenleiste, gerade Kanten, dichtere Tabellen, hell oder dunkel. Der Ton Grauweiß entfällt. Rahmen und Stil sind keine eigene Kopie mehr.

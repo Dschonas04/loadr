@@ -1,6 +1,6 @@
-{{define "nav"}}<a href="/"{{if eq .Seite "laden"}} class="aktiv" aria-current="page"{{end}}>Herunterladen</a>
-<a href="/dateien"{{if eq .Seite "dateien"}} class="aktiv" aria-current="page"{{end}}>Dateien</a>
-<a href="/einstellungen"{{if eq .Seite "einstellungen"}} class="aktiv" aria-current="page"{{end}}>Einstellungen</a>{{end}}
+{{define "nav"}}<a href="/"{{if eq .Seite "laden"}} class="aktiv" aria-current="page"{{end}}>{{symbol "download"}}Herunterladen</a>
+<a href="/dateien"{{if eq .Seite "dateien"}} class="aktiv" aria-current="page"{{end}}>{{symbol "folder"}}Dateien</a>
+<a href="/einstellungen"{{if eq .Seite "einstellungen"}} class="aktiv" aria-current="page"{{end}}>{{symbol "settings"}}Einstellungen</a>{{end}}
 {{define "skripte"}}<script src="/statisch/app.js" defer></script>{{end}}
 {{define "spieler"}}<dialog class="spieler" id="spieler">
   <div class="spieler-kopf"><strong id="spieler-titel"></strong><a class="knopf klein" id="spieler-laden" href="#">Herunterladen</a><button type="button" class="klein" id="spieler-zu">Schließen</button></div>
