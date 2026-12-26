@@ -1,5 +1,13 @@
 # Änderungen
 
+## Nächste Version
+
+- Aussehen nach dem Designsystem im Baukasten 0.14.0
+- Warteschlange und Erledigtes als ruhige Listen mit Trennlinien. Der Zustand ist normaler Text mit einem kleinen Quadrat davor, bunte Schrift und farbige Rahmen entfallen
+- Länge und Dateityp stehen in der Textzeile statt in einem Kasten auf dem Bild
+- Einstellungen in schmaleren Karten, Größen in der Dateiliste rechtsbündig unter ihrer Überschrift
+- Anmeldung: der Baukasten bringt Argon2id, einen freiwilligen zweiten Faktor (TOTP) und eine neu gegliederte Kontenseite mit
+
 ## 1.5.1
 
 - Anmeldung: Verwalter aus der SSO-Einstellung (`verwalter` in sso.json) dürfen auch über SSO Konten und Anmeldung ändern (Baukasten 0.9.1)

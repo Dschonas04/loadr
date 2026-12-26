@@ -99,7 +99,7 @@
   };
 
   // Bild mit Ersatz: fehlt das Bild, bleibt die Fläche mit Zeichen stehen.
-  function bildFlaeche(klasse, src, art, text) {
+  function bildFlaeche(klasse, src, art) {
     var f = el("div", "bildflaeche " + klasse + " art-" + (art || "video"));
     var z = el("span", "bild-zeichen");
     z.innerHTML = SYMBOL[art === "audio" ? "musik" : "play"];
@@ -114,7 +114,6 @@
       i.src = src;
       f.appendChild(i);
     }
-    if (text) f.appendChild(el("span", "bild-marke", text));
     return f;
   }
 
@@ -173,7 +172,7 @@
   function auftragKarte(a) {
     var audio = AUDIO.indexOf(a.format) >= 0;
     var k = el("div", "beitrag auftrag status-" + a.status);
-    k.appendChild(bildFlaeche("klein-bild", a.bildquelle ? "/bild/a/" + a.id : "", audio ? "audio" : "video", laenge(a.dauer)));
+    k.appendChild(bildFlaeche("klein-bild", a.bildquelle ? "/bild/a/" + a.id : "", audio ? "audio" : "video"));
 
     var mitte = el("div", "auftrag-mitte");
     var kopf = el("div", "auftrag-kopf");
@@ -191,10 +190,10 @@
       kn.appendChild(knopf("Abbrechen", function () { return api("POST", "/api/auftraege/" + a.id + "/abbrechen"); }));
     } else {
       if (a.status === "fertig" && a.dateien && a.dateien.length === 1 && artVon(a.dateien[0]) !== "sonst") {
-        kn.appendChild(knopf("Abspielen", function () { abspielen(a.dateien[0]); }, "primaer"));
+        kn.appendChild(knopf("Abspielen", function () { abspielen(a.dateien[0]); }));
       }
       if (a.status !== "fertig") kn.appendChild(knopf("Nochmal", function () { return api("POST", "/api/auftraege/" + a.id + "/wiederholen"); }));
-      kn.appendChild(knopf("Entfernen", function () { return api("DELETE", "/api/auftraege/" + a.id); }));
+      kn.appendChild(knopf("Entfernen", function () { return api("DELETE", "/api/auftraege/" + a.id); }, "leise"));
     }
     kopf.appendChild(kn);
     mitte.appendChild(kopf);
@@ -203,6 +202,7 @@
     var st = STATUS[a.status] || [a.status, ""];
     z.appendChild(el("span", "pille " + st[1], st[0]));
     z.appendChild(el("span", "", (FORMAT[a.format] || a.format) + (audio ? "" : ", " + (a.qualitaet === "beste" ? "beste Qualität" : "bis " + a.qualitaet + "p"))));
+    if (a.dauer) z.appendChild(el("span", "", "Länge " + laenge(a.dauer)));
     if (a.status === "laeuft") {
       var teile = [Math.floor(a.prozent || 0) + " %"];
       if (a.anzahl > 1) teile.push("Teil " + a.nummer + " von " + a.anzahl);
@@ -285,8 +285,8 @@
       if (offen(a)) return false;
       return !q || (a.titel || "").toLowerCase().indexOf(q) >= 0 || a.url.toLowerCase().indexOf(q) >= 0;
     });
-    zeigen("laufend", laufend, ["Nichts in der Warteschlange", "Adresse oben einfügen und Herunterladen drücken."]);
-    zeigen("erledigt", erledigt, q ? ["Keine Treffer", ""] : ["Noch nichts erledigt", ""]);
+    zeigen("laufend", laufend, ["Nichts in der Warteschlange", "Oben eine Adresse einfügen und auf Herunterladen klicken."]);
+    zeigen("erledigt", erledigt, q ? ["Keine Treffer", ""] : ["Noch nichts erledigt", "Fertige Downloads erscheinen hier."]);
     var n = { laeuft: 0, wartet: 0, fertig: 0, fehler: 0 };
     liste.forEach(function (a) { if (n[a.status] !== undefined) n[a.status]++; });
     Object.keys(n).forEach(function (s) {
@@ -397,7 +397,7 @@
     var vorschauZeigen = function (v, adresse) {
       vorschau.className = "vorschau";
       var p = el("div", "vorschau-inhalt");
-      p.appendChild(bildFlaeche("vorschau-bild", v.bild, art, v.playlist ? v.anzahl + " Videos" : laenge(v.dauer)));
+      p.appendChild(bildFlaeche("vorschau-bild", v.bild, art));
       var t = el("div", "vorschau-text");
       t.appendChild(el("div", "titel", v.titel || adresse));
       var meta = [];
@@ -405,11 +405,9 @@
       if (v.seite) meta.push(v.seite);
       if (v.datum) meta.push(datum(v.datum));
       if (v.aufrufe) meta.push(v.aufrufe.toLocaleString("de-DE") + " Aufrufe");
-      if (v.dauer && !v.playlist) meta.push(laenge(v.dauer));
+      if (v.dauer && !v.playlist) meta.push("Länge " + laenge(v.dauer));
+      if (v.hoehen && v.hoehen.length) meta.push("verfügbar bis " + v.hoehen[v.hoehen.length - 1] + "p");
       t.appendChild(el("div", "muted klein", meta.join(" · ")));
-      if (v.hoehen && v.hoehen.length) {
-        t.appendChild(el("div", "pille", "verfügbar bis " + v.hoehen[v.hoehen.length - 1] + "p"));
-      }
       if (v.playlist) {
         t.appendChild(el("div", "klein", "Playlist mit " + v.anzahl + " Einträgen, " + ($("nurEinzeln").checked ? "geladen wird nur das eine Video" : "alle werden geladen")));
         if (v.eintraege && v.eintraege.length) {
@@ -574,7 +572,7 @@
       liste.forEach(function (d) {
         var spielbar = d.art === "video" || d.art === "audio";
         var k = el("div", "dateikarte");
-        var bild = bildFlaeche("raster-bild", spielbar ? "/bild/d/" + pfadTeile(d.name) : "", d.art, endung(d.name));
+        var bild = bildFlaeche("raster-bild", spielbar ? "/bild/d/" + pfadTeile(d.name) : "", d.art);
         if (spielbar) {
           bild.classList.add("klickbar");
           bild.title = "Abspielen";
@@ -585,7 +583,7 @@
         var titel = el("div", "titel", grundname(d.name));
         titel.title = d.name;
         t.appendChild(titel);
-        var meta = [groesse(d.groesse), zeit(d.geaendert)];
+        var meta = [endung(d.name), groesse(d.groesse), zeit(d.geaendert)];
         if (ordnerVon(d.name)) meta.unshift(ordnerVon(d.name));
         t.appendChild(el("div", "muted klein", meta.join(" · ")));
         var kn = el("div", "knoepfe");
@@ -593,7 +591,7 @@
         var h = el("a", "knopf klein", "Laden");
         h.href = holenLink(d.name);
         kn.appendChild(h);
-        kn.appendChild(knopf("Löschen", function () { return loeschen(d); }, "gefahr"));
+        kn.appendChild(knopf("Löschen", function () { return loeschen(d); }, "leise gefahr"));
         t.appendChild(kn);
         k.appendChild(t);
         r.appendChild(k);
@@ -602,7 +600,7 @@
     };
     var listeZeigen = function (liste) {
       var t = el("table"), kopf = el("tr");
-      ["Name", "Größe", "Geändert", ""].forEach(function (h, i) { kopf.appendChild(el("th", i === 2 ? "weg" : "", h)); });
+      ["Name", "Größe", "Geändert", ""].forEach(function (h, i) { kopf.appendChild(el("th", ["", "zahl-spalte", "weg", ""][i], h)); });
       var thead = el("thead"); thead.appendChild(kopf); t.appendChild(thead);
       var tb = el("tbody");
       liste.forEach(function (d) {
@@ -611,11 +609,11 @@
         a.href = holenLink(d.name);
         n.appendChild(a);
         z.appendChild(n);
-        z.appendChild(el("td", "zahl-rechts", groesse(d.groesse)));
+        z.appendChild(el("td", "zahl-spalte", groesse(d.groesse)));
         z.appendChild(el("td", "weg muted", zeit(d.geaendert)));
-        var w = el("td", "zahl-rechts knoepfe-zelle");
+        var w = el("td", "knoepfe-zelle");
         if (d.art === "video" || d.art === "audio") w.appendChild(knopf("Abspielen", function () { abspielen(d.name); }));
-        w.appendChild(knopf("Löschen", function () { return loeschen(d); }, "gefahr"));
+        w.appendChild(knopf("Löschen", function () { return loeschen(d); }, "leise gefahr"));
         z.appendChild(w);
         tb.appendChild(z);
       });

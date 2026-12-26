@@ -19,8 +19,8 @@
 
   <div class="feld-reihe">
     <div>
-      <label>Art</label>
-      <div class="umschalter" role="radiogroup" aria-label="Art">
+      <label id="art-titel">Art</label>
+      <div class="umschalter" role="radiogroup" aria-labelledby="art-titel">
         <button type="button" role="radio" data-art="video" aria-checked="true">Video</button>
         <button type="button" role="radio" data-art="audio" aria-checked="false">Audio</button>
       </div>
@@ -77,17 +77,17 @@
   <div class="fehler" id="laden-fehler" role="alert" hidden></div>
 </form>
 
-<div class="leiste abstand">
+<div class="leiste abschnitt">
   <h2>Warteschlange</h2>
 </div>
 <div id="laufend" class="verlauf" aria-live="polite"></div>
 
-<div class="leiste abstand">
+<div class="leiste abschnitt">
   <h2>Erledigt</h2>
-  <input type="search" id="erledigt-suche" class="suche klein-suche" placeholder="Suchen" aria-label="Erledigte durchsuchen">
+  <input type="search" id="erledigt-suche" class="klein-suche" placeholder="Suchen" aria-label="Erledigte durchsuchen">
   <button type="button" class="klein" id="alle-nochmal" hidden>Fehler nochmal</button>
-  <button type="button" class="klein" data-aufraeumen="1">Fertige entfernen</button>
-  <button type="button" class="klein" data-aufraeumen="0">Alle entfernen</button>
+  <button type="button" class="klein leise" data-aufraeumen="1">Fertige entfernen</button>
+  <button type="button" class="klein leise" data-aufraeumen="0">Alle entfernen</button>
 </div>
 <div id="erledigt" class="verlauf"></div>
 

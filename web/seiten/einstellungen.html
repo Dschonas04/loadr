@@ -1,6 +1,6 @@
 {{define "inhalt"}}
-<h1>Einstellungen</h1>
-<div class="karte">
+<div class="leiste"><h1>Einstellungen</h1></div>
+<div class="karte schmal">
   <h2>yt-dlp</h2>
   <dl class="eigenschaften">
     <dt>Version</dt><dd id="ytdlp-version">…</dd>
@@ -8,15 +8,15 @@
   </dl>
   <div class="fehler" id="ytdlp-fehler" hidden></div>
   <p><button type="button" id="ytdlp-aktualisieren">Jetzt aktualisieren</button></p>
-  <p class="muted klein">Loadr prüft beim Start und danach täglich auf eine neue Version.</p>
+  <p class="feld-hilfe">Loadr prüft beim Start und danach täglich auf eine neue Version.</p>
 </div>
-<div class="karte abstand">
+<div class="karte schmal">
   <h2>Lesezeichen</h2>
   <p>Zieh diesen Knopf in die Lesezeichenleiste. Auf einer Videoseite angeklickt, öffnet er Loadr mit der Adresse und zeigt die Vorschau.</p>
-  <p><a class="knopf primaer" id="lesezeichen" href="#">Mit Loadr laden</a></p>
-  <p class="muted klein">Auf dem Telefon: Adresse teilen, Loadr öffnen, „Einfügen“ tippen.</p>
+  <p><a class="knopf" id="lesezeichen" href="#">Mit Loadr laden</a></p>
+  <p class="feld-hilfe">Auf dem Telefon: Adresse teilen, Loadr öffnen, „Einfügen“ tippen.</p>
 </div>
-<div class="karte abstand">
+<div class="karte schmal">
   <h2>Ablage</h2>
   <dl class="eigenschaften">
     <dt>Zielordner</dt><dd class="code">{{.E.Ziel}}</dd>
@@ -25,12 +25,12 @@
     <dt>Zusätzliche Schalter</dt><dd class="code">{{range .E.ZusatzArgs}}{{.}} {{end}}</dd>
     <dt>PO-Token-Anbieter</dt><dd class="code">{{if .E.PotAdresse}}{{.E.PotAdresse}}{{else}}aus{{end}}</dd>
   </dl>
-  <p class="muted klein">Diese Werte kommen aus der Umgebung (LOADR_*), siehe README.</p>
+  <p class="feld-hilfe">Diese Werte kommen aus der Umgebung (LOADR_*), siehe README.</p>
 </div>
-<div class="karte abstand">
+<div class="karte schmal">
   <h2>Anmeldung</h2>
   <p>{{if .Geschuetzt}}Loadr ist geschützt.{{else}}Loadr ist offen: jeder im Netz kann es benutzen.{{end}}
   Anmeldung per OpenID Connect (etwa Keycloak) und eigene Konten richtest du unter <a href="/sso/konten">Konten</a> ein.</p>
 </div>
-<p class="muted klein abstand">Loadr {{.Version}}</p>
+<p class="muted klein">Loadr {{.Version}}</p>
 {{end}}
