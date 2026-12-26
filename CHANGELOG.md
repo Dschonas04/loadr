@@ -1,8 +1,8 @@
 # Änderungen
 
-## Nächste Version
+## 1.6.0 (2026-12-26)
 
-- Aussehen nach dem Designsystem im Baukasten 0.14.0
+- Aussehen nach dem Designsystem im Baukasten 0.14.1
 - Warteschlange und Erledigtes als ruhige Listen mit Trennlinien. Der Zustand ist normaler Text mit einem kleinen Quadrat davor, bunte Schrift und farbige Rahmen entfallen
 - Länge und Dateityp stehen in der Textzeile statt in einem Kasten auf dem Bild
 - Einstellungen in schmaleren Karten, Größen in der Dateiliste rechtsbündig unter ihrer Überschrift
